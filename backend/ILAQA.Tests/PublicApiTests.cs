@@ -260,7 +260,7 @@ public class PublicApiTests
             new[] { "latitude", "longitude" },
             territory.GetProperty("boundary")[0].EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(
-            new[] { "runnersWithLand", "territoryCount", "topByArea", "totalAreaSquareMeters" }.Order(),
+            new[] { "lastUpdatedUtc", "runnersWithLand", "territoryCount", "topByArea", "totalAreaSquareMeters" }.Order(),
             summary.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(
             new[] { "colorHex", "name", "rank", "value" },
@@ -392,5 +392,53 @@ public class PublicApiTests
         Assert.Equal(
             new[] { "metric", "limit" },
             action.GetParameters().Where(p => p.GetCustomAttribute<FromQueryAttribute>() != null).Select(p => p.Name));
+    }
+
+    // ---------- Slice 6: "Updated 3 min ago" on the website ----------
+
+    [Fact]
+    public void Summary_CarriesTheTimeOfTheNewestTerritoryChange_AsUtc()
+    {
+        var newest = new DateTime(2026, 12, 8, 9, 30, 15, DateTimeKind.Utc);
+
+        var summary = PublicRules.BuildSummary([Land("a", 1, 100)], Users, newest);
+
+        Assert.Equal(newest, summary.LastUpdatedUtc);
+        Assert.Equal(DateTimeKind.Utc, summary.LastUpdatedUtc!.Value.Kind);
+        var json = JsonSerializer.SerializeToElement(summary, Web);
+        Assert.Equal("2026-12-08T09:30:15Z", json.GetProperty("lastUpdatedUtc").GetString());
+    }
+
+    [Fact]
+    public void Summary_TimeWithoutAKind_IsTreatedAsUtc()
+    {
+        var stored = new DateTime(2026, 12, 8, 9, 30, 15, DateTimeKind.Unspecified);
+
+        var summary = PublicRules.BuildSummary([], Users, stored);
+
+        Assert.Equal("2026-12-08T09:30:15Z",
+            JsonSerializer.SerializeToElement(summary, Web).GetProperty("lastUpdatedUtc").GetString());
+    }
+
+    [Fact]
+    public void Summary_WhenNoTerritoryEverChanged_LastUpdatedIsNull()
+    {
+        var summary = PublicRules.BuildSummary([], Users, lastUpdatedUtc: null);
+
+        Assert.Null(summary.LastUpdatedUtc);
+        Assert.Equal(JsonValueKind.Null,
+            JsonSerializer.SerializeToElement(summary, Web).GetProperty("lastUpdatedUtc").ValueKind);
+    }
+
+    [Fact]
+    public void Summary_OtherFieldsAreUnchanged_ByTheNewField()
+    {
+        var summary = PublicRules.BuildSummary(
+            [Land("a", 2, 500.123), Land("b", 3, 900.456)], Users, DateTime.UtcNow);
+
+        Assert.Equal(2, summary.RunnersWithLand);
+        Assert.Equal(5, summary.TerritoryCount);
+        Assert.Equal(1400.58, summary.TotalAreaSquareMeters);
+        Assert.Equal(new[] { "Anonymous profile", "Ali" }, summary.TopByArea.Select(e => e.Name));
     }
 }

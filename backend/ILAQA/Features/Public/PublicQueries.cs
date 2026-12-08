@@ -25,6 +25,14 @@ public static class PublicQueries
             .Select(g => new RunnerTotals(
                 g.Key, 0, 0, g.Sum(r => r.TotalDistanceMeters), g.Count(), g.Sum(r => r.ActiveSeconds)));
 
+    // When any territory last changed. Every change (claim, takeover, merge,
+    // shield renewal, vulnerable) sets UpdatedAt, so the newest one is it.
+    public static IQueryable<DateTime?> NewestChange(ApplicationDbContext db) =>
+        db.Territories.AsNoTracking()
+            .OrderByDescending(t => t.UpdatedAt)
+            .Select(t => (DateTime?)t.UpdatedAt)
+            .Take(1);
+
     // Only the owner columns a label needs (never password, email or phone).
     public static IQueryable<ApplicationUser> Owners(ApplicationDbContext db, IReadOnlyCollection<string> userIds) =>
         db.Users.AsNoTracking()

@@ -104,6 +104,8 @@ public sealed class PublicService(ApplicationDbContext db, IMemoryCache cache)
             })
             .ToDictionaryAsync(u => u.Id);
 
-        return PublicRules.BuildSummary(totals, users);
+        var lastUpdated = await PublicQueries.NewestChange(db).FirstOrDefaultAsync();
+
+        return PublicRules.BuildSummary(totals, users, lastUpdated);
     }
 }

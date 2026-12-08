@@ -19,5 +19,8 @@ public sealed record PublicTerritoryDto(
 public sealed record PublicRankEntry(int Rank, string Name, double Value, string ColorHex);
 
 // GET /api/public/summary: city totals and the top runners by area.
+// LastUpdatedUtc: when any territory last changed (claim, takeover, merge,
+// shield, vulnerable), for "Updated 3 min ago"; null before any land exists.
 public sealed record PublicSummaryResponse(
-    int RunnersWithLand, int TerritoryCount, double TotalAreaSquareMeters, List<PublicRankEntry> TopByArea);
+    int RunnersWithLand, int TerritoryCount, double TotalAreaSquareMeters, List<PublicRankEntry> TopByArea,
+    DateTime? LastUpdatedUtc);

@@ -52,7 +52,8 @@ public static class PublicRules
     // totals (Active + Vulnerable) and reuses the leaderboard ranking with no
     // viewer, so private runners are "Anonymous profile".
     public static PublicSummaryResponse BuildSummary(
-        IEnumerable<RunnerTotals> landTotals, IReadOnlyDictionary<string, ApplicationUser> users)
+        IEnumerable<RunnerTotals> landTotals, IReadOnlyDictionary<string, ApplicationUser> users,
+        DateTime? lastUpdatedUtc = null)
     {
         var withLand = landTotals.Where(t => t.TerritoryCount > 0).ToList();
 
@@ -63,7 +64,9 @@ public static class PublicRules
             withLand.Count,
             withLand.Sum(t => t.TerritoryCount),
             Math.Round(withLand.Sum(t => t.AreaSquareMeters), 2),
-            board.Entries.Select(e => new PublicRankEntry(e.Rank, e.Name, e.Value, e.ColorHex)).ToList());
+            board.Entries.Select(e => new PublicRankEntry(e.Rank, e.Name, e.Value, e.ColorHex)).ToList(),
+            // Stored as UTC; marked so the JSON always ends in "Z".
+            lastUpdatedUtc is { } time ? DateTime.SpecifyKind(time, DateTimeKind.Utc) : null);
     }
 
     // The guest website origins from config, as scheme + host + port only.
