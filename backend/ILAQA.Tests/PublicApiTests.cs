@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using ILAQA.Features.Leaderboard;
 using ILAQA.Features.Public;
@@ -223,7 +224,7 @@ public class PublicApiTests
     // ---------- Slice 4: the controller's shape ----------
 
     [Fact]
-    public void PublicController_IsAnonymous_RateLimited_ReadOnly_AndHasOnlyTheTwoRoutes()
+    public void PublicController_IsAnonymous_RateLimited_ReadOnly_AndHasOnlyTheThreeRoutes()
     {
         var type = typeof(PublicController);
 
@@ -238,7 +239,7 @@ public class PublicApiTests
             .ToList();
 
         Assert.Equal(
-            new[] { ("GET", "territories"), ("GET", "summary") }.OrderBy(r => r.Item2),
+            new[] { ("GET", "territories"), ("GET", "summary"), ("GET", "leaderboard") }.OrderBy(r => r.Item2),
             routes.Select(r => (r.Verbs, r.Template!)).OrderBy(r => r.Item2));
         Assert.Equal("api/public", type.GetCustomAttribute<RouteAttribute>()!.Template);
     }
@@ -264,5 +265,132 @@ public class PublicApiTests
         Assert.Equal(
             new[] { "colorHex", "name", "rank", "value" },
             summary.GetProperty("topByArea")[0].EnumerateObject().Select(p => p.Name).Order());
+    }
+
+    // ---------- Slice 5: public leaderboard (FR-23 + FR-24) ----------
+
+    private static RunnerTotals Runner(string id, int territories = 0, double area = 0, double distance = 0) =>
+        new(id, territories, area, distance, 0, 0);
+
+    private static readonly Dictionary<string, ApplicationUser> BoardUsers = new()
+    {
+        ["a"] = new() { Id = "a", UserName = "a_user", DisplayName = "Ali", IsProfilePublic = true },
+        ["b"] = new() { Id = "b", UserName = "b_user", DisplayName = "Bilal", IsProfilePublic = false },
+        ["c"] = new() { Id = "c", UserName = "c_user", DisplayName = "Sana", IsProfilePublic = true },
+    };
+
+    [Fact]
+    public void Leaderboard_RanksHighestFirst_ForEachMetric()
+    {
+        List<RunnerTotals> totals =
+            [Runner("a", territories: 1, area: 300, distance: 5000), Runner("c", territories: 4, area: 900, distance: 1000)];
+
+        var byArea = PublicRules.BuildLeaderboard(totals, BoardUsers, LeaderboardMetric.Area, 10);
+        var byDistance = PublicRules.BuildLeaderboard(totals, BoardUsers, LeaderboardMetric.Distance, 10);
+        var byCount = PublicRules.BuildLeaderboard(totals, BoardUsers, LeaderboardMetric.Territories, 10);
+
+        Assert.Equal(new[] { "Sana", "Ali" }, byArea.Select(e => e.Name));
+        Assert.Equal(new[] { 900.0, 300.0 }, byArea.Select(e => e.Value));
+        Assert.Equal(new[] { "Ali", "Sana" }, byDistance.Select(e => e.Name));
+        Assert.Equal(new[] { 5000.0, 1000.0 }, byDistance.Select(e => e.Value));
+        Assert.Equal(new[] { 4.0, 1.0 }, byCount.Select(e => e.Value));
+        Assert.Equal(new[] { 1, 2 }, byArea.Select(e => e.Rank));
+    }
+
+    [Fact]
+    public void Leaderboard_EqualValuesShareARank_AndRunnersWithNothingAreLeftOut()
+    {
+        List<RunnerTotals> totals =
+            [Runner("a", area: 500), Runner("c", area: 500), Runner("r9", area: 100), Runner("zero", area: 0)];
+
+        var board = PublicRules.BuildLeaderboard(totals, BoardUsers, LeaderboardMetric.Area, 10);
+
+        Assert.Equal(new[] { 1, 1, 3 }, board.Select(e => e.Rank));
+        Assert.Equal(3, board.Count);
+    }
+
+    [Fact]
+    public void Leaderboard_PrivateRunner_IsAlwaysAnonymousProfile()
+    {
+        var board = PublicRules.BuildLeaderboard(
+            [Runner("b", area: 800), Runner("unknown-user", area: 100)], BoardUsers, LeaderboardMetric.Area, 10);
+
+        Assert.Equal("Anonymous profile", board[0].Name);
+        Assert.Equal("Anonymous profile", board[1].Name);
+        Assert.Matches("^#[0-9A-F]{6}$", board[0].ColorHex);
+    }
+
+    [Fact]
+    public void Leaderboard_ShowsOnlyTheRequestedNumberOfRows()
+    {
+        var many = Enumerable.Range(1, 60).Select(i => Runner($"r{i}", area: i)).ToList();
+
+        Assert.Equal(3, PublicRules.BuildLeaderboard(many, BoardUsers, LeaderboardMetric.Area, 3).Count);
+        Assert.Equal(60.0, PublicRules.BuildLeaderboard(many, BoardUsers, LeaderboardMetric.Area, 3)[0].Value);
+    }
+
+    [Theory]
+    [InlineData(null, 10)]
+    [InlineData(1, 1)]
+    [InlineData(25, 25)]
+    [InlineData(50, 50)]
+    [InlineData(51, 50)]
+    [InlineData(1000, 50)]
+    [InlineData(0, 1)]
+    [InlineData(-5, 1)]
+    public void LeaderboardLimit_DefaultsToTen_AndIsClampedTo1To50(int? asked, int used)
+    {
+        Assert.Equal(used, PublicRules.ClampLeaderboardLimit(asked));
+    }
+
+    private static PublicService ServiceWithoutDatabase() =>
+        new(new ILAQA.Data.ApplicationDbContext(
+                new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<ILAQA.Data.ApplicationDbContext>()
+                    .UseNpgsql("Host=unused", npgsql => npgsql.UseNetTopologySuite()).Options),
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+
+    [Theory]
+    [InlineData("speed")]
+    [InlineData("1")]
+    [InlineData("area;drop")]
+    public async Task Leaderboard_UnknownMetric_Is400WithAPlainMessage(string metric)
+    {
+        var error = await Assert.ThrowsAsync<ILAQA.Common.ApiException>(
+            () => ServiceWithoutDatabase().GetLeaderboardAsync(metric, 10));
+
+        Assert.Equal(400, error.StatusCode);
+        var body = Assert.IsType<ILAQA.Common.ErrorResponse>(error.Body);
+        Assert.Equal("Unknown ranking. Use area, distance or territories.", body.Message);
+    }
+
+    [Fact]
+    public void LeaderboardJson_HasOnlyRankNameValueAndColour()
+    {
+        var board = PublicRules.BuildLeaderboard(
+            [Runner("a", 2, 500, 3000), Runner("b", 1, 100, 200)], BoardUsers, LeaderboardMetric.Distance, 10);
+
+        var json = JsonSerializer.SerializeToElement(board, Web);
+        Assert.Equal(JsonValueKind.Array, json.ValueKind);
+        foreach (var row in json.EnumerateArray())
+            Assert.Equal(
+                new[] { "colorHex", "name", "rank", "value" },
+                row.EnumerateObject().Select(p => p.Name).Order());
+
+        AssertNoPrivateFields(new { rows = board });
+        var text = json.GetRawText();
+        Assert.DoesNotContain("a_user", text);
+        Assert.DoesNotContain("\"a\"", text);
+        Assert.DoesNotContain("Bilal", text);
+    }
+
+    [Fact]
+    public void LeaderboardRoute_ReadsMetricAndLimitFromTheQueryString()
+    {
+        var action = typeof(PublicController).GetMethod("GetLeaderboard")!;
+        Assert.Equal("leaderboard", action.GetCustomAttribute<HttpGetAttribute>()!.Template);
+        Assert.Equal(
+            new[] { "metric", "limit" },
+            action.GetParameters().Where(p => p.GetCustomAttribute<FromQueryAttribute>() != null).Select(p => p.Name));
     }
 }

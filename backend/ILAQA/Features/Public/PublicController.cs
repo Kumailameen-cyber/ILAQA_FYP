@@ -22,4 +22,10 @@ public sealed class PublicController(PublicService publicData) : ControllerBase
     [HttpGet("summary")]
     public async Task<PublicSummaryResponse> GetSummary() =>
         await publicData.GetSummaryAsync();
+
+    // Karachi ranking for guests: ?metric=area|distance|territories (default
+    // area), ?limit=1..50 (default 10). Only rank, name, value and colour.
+    [HttpGet("leaderboard")]
+    public async Task<List<PublicRankEntry>> GetLeaderboard([FromQuery] string? metric, [FromQuery] int? limit) =>
+        await publicData.GetLeaderboardAsync(metric, limit);
 }

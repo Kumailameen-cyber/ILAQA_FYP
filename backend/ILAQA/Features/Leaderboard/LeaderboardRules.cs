@@ -10,6 +10,8 @@ public static class LeaderboardRules
     public const int DefaultLimit = 50;
     public const int MaxLimit = 100;
 
+    public const string UnknownMetricMessage = "Unknown ranking. Use area, distance or territories.";
+
     // "area" (default), "distance" or "territories", any case.
     public static bool TryParseMetric(string? text, out LeaderboardMetric metric)
     {

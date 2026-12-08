@@ -23,6 +23,24 @@ public static class PublicRules
 
     public const int TopCount = 10;
 
+    // Public leaderboard (FR-23 + FR-24): ?limit=1..50, default 10.
+    public const int DefaultLeaderboardLimit = 10;
+    public const int MaxLeaderboardLimit = 50;
+
+    public static int ClampLeaderboardLimit(int? limit) =>
+        Math.Clamp(limit ?? DefaultLeaderboardLimit, 1, MaxLeaderboardLimit);
+
+    // The same ranking as the signed-in leaderboard (equal values share a
+    // rank, runners with nothing are left out), with no viewer: private
+    // runners are always "Anonymous profile", and there is no "my row".
+    public static List<PublicRankEntry> BuildLeaderboard(
+        IEnumerable<RunnerTotals> totals, IReadOnlyDictionary<string, ApplicationUser> users,
+        LeaderboardMetric metric, int limit) =>
+        LeaderboardRules.BuildBoard(totals, users, metric, viewerUserId: "", limit)
+            .Entries
+            .Select(e => new PublicRankEntry(e.Rank, e.Name, e.Value, e.ColorHex))
+            .ToList();
+
     // Per-IP request limit for the public endpoints, and how long the server
     // keeps an answer so the website cannot hammer the database.
     public const string RateLimitPolicy = "public";

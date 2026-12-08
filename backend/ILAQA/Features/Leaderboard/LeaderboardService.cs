@@ -14,7 +14,7 @@ public sealed class LeaderboardService(ApplicationDbContext db)
     public async Task<LeaderboardResponse> GetLeaderboardAsync(string viewerUserId, string? metricText, int? limit)
     {
         if (!LeaderboardRules.TryParseMetric(metricText, out var metric))
-            throw ApiException.BadRequest("Unknown ranking. Use area, distance or territories.");
+            throw ApiException.BadRequest(LeaderboardRules.UnknownMetricMessage);
 
         var totals = await LoadTotalsAsync();
         var ranked = LeaderboardRules.Rank(totals, metric);

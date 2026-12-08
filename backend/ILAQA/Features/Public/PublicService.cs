@@ -1,3 +1,4 @@
+using ILAQA.Common;
 using ILAQA.Data;
 using ILAQA.Features.Leaderboard;
 using ILAQA.Models;
@@ -25,6 +26,39 @@ public sealed class PublicService(ApplicationDbContext db, IMemoryCache cache)
             entry.AbsoluteExpirationRelativeToNow = KeepFor;
             return await LoadSummaryAsync();
         }))!;
+
+    // Public ranking (FR-23 + FR-24). A bad metric is refused before the
+    // cache or the database is touched. Kept per metric and row count.
+    public async Task<List<PublicRankEntry>> GetLeaderboardAsync(string? metricText, int? limit)
+    {
+        if (!LeaderboardRules.TryParseMetric(metricText, out var metric))
+            throw ApiException.BadRequest(LeaderboardRules.UnknownMetricMessage);
+
+        int rows = PublicRules.ClampLeaderboardLimit(limit);
+
+        return (await cache.GetOrCreateAsync($"public:leaderboard:{metric}:{rows}", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = KeepFor;
+            return await LoadLeaderboardAsync(metric, rows);
+        }))!;
+    }
+
+    // Distance needs finished runs; area and territory count need land.
+    private async Task<List<PublicRankEntry>> LoadLeaderboardAsync(LeaderboardMetric metric, int rows)
+    {
+        var totals = metric == LeaderboardMetric.Distance
+            ? await PublicQueries.RunTotals(db).ToListAsync()
+            : await PublicQueries.LandTotals(db).ToListAsync();
+
+        var shownIds = LeaderboardRules.Rank(totals, metric)
+            .Take(rows)
+            .Select(r => r.Totals.UserId)
+            .ToList();
+
+        var users = await PublicQueries.Owners(db, shownIds).ToDictionaryAsync(u => u.Id);
+
+        return PublicRules.BuildLeaderboard(totals, users, metric, rows);
+    }
 
     // Every Active or Vulnerable territory, with only the owner columns the
     // label needs (never password data).
