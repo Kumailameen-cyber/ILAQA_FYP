@@ -1,17 +1,21 @@
-// Home tab: the run-tracking screen. Puts together the header (logout), the
-// map (RunMap) and the run controls (RunPanel). The run logic lives in
-// hooks/useRunTracking and the map territories in hooks/useMapTerritories.
+// Home tab: the run-tracking screen. Puts together the header (GPS pill and
+// logout), the map (RunMap) and the run controls (RunPanel). The run logic
+// lives in hooks/useRunTracking and the map territories in
+// hooks/useMapTerritories.
 
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
 import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
+import { Pill } from '../components/ui';
 import { useMapTerritories } from '../hooks/useMapTerritories';
 import { useNewLand } from '../hooks/useNewLand';
-import { useRunTracking } from '../hooks/useRunTracking';
+import { RunStatus, useRunTracking } from '../hooks/useRunTracking';
+import { summarizeOwnLand } from '../services/runStats';
+import { colors, sizes } from '../theme/tokens';
 
 type HomeScreenProps = {
   runnerId: string;
@@ -19,36 +23,43 @@ type HomeScreenProps = {
   onLogout: () => void;
 };
 
-export default function HomeScreen({
-  runnerId,
-  displayName,
-  onLogout,
-}: HomeScreenProps) {
+// The pill shows the real state only (no accuracy value is available).
+function gpsPill(runStatus: RunStatus, hasLocation: boolean) {
+  if (runStatus === 'running') {
+    return { label: 'Run in progress', dotColor: colors.success };
+  }
+  if (runStatus === 'paused') {
+    return { label: 'Run paused', dotColor: colors.warning };
+  }
+  return hasLocation
+    ? { label: 'GPS ready', dotColor: colors.success }
+    : { label: 'GPS unavailable', dotColor: colors.text3 };
+}
+
+export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
   const { savedTerritories, loaded, refreshTerritories } =
     useMapTerritories(runnerId);
   const newLand = useNewLand(savedTerritories, loaded);
   const run = useRunTracking({ runnerId, refreshTerritories, onLogout });
+
+  const pill = gpsPill(run.runStatus, run.location !== null);
+  const ownLand = summarizeOwnLand(savedTerritories);
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
 
       <View style={styles.header}>
-        <View>
-          <Text style={styles.logo}>ILAQA® </Text>
-          <Text style={styles.greeting}>
-            WELCOME, {displayName.toUpperCase()}
-          </Text>
-        </View>
+        <Pill label={pill.label} dotColor={pill.dotColor} />
 
-        <TouchableOpacity
-          style={styles.logoutIconButton}
+        <Pressable
+          style={styles.iconButton}
           onPress={run.confirmLogout}
           accessibilityRole="button"
           accessibilityLabel="Log out"
         >
-          <Ionicons name="log-out-outline" size={24} color="#C6FF35" />
-        </TouchableOpacity>
+          <Ionicons name="log-out-outline" size={22} color={colors.chalk} />
+        </Pressable>
       </View>
 
       <RunMap
@@ -64,11 +75,12 @@ export default function HomeScreen({
 
       <RunPanel
         runStatus={run.runStatus}
-        hasLocation={run.location !== null}
         locationError={run.locationError}
         syncMessage={run.syncMessage}
         distanceMeters={run.distanceMeters}
         elapsedSeconds={run.elapsedSeconds}
+        landSquareMeters={ownLand.areaSquareMeters}
+        territoryCount={ownLand.count}
         loading={run.loading}
         startingRun={run.startingRun}
         restoringRun={run.restoringRun}
@@ -84,35 +96,24 @@ export default function HomeScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
-  logo: {
-    color: '#C6FF35',
-    fontSize: 25,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-  greeting: {
-    color: '#A0A0A0',
-    fontSize: 11,
-    fontWeight: '700',
-    marginTop: 6,
-  },
-  logoutIconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#1C1E1C',
+  // Board .iconbtn.
+  iconButton: {
+    width: sizes.iconButton,
+    height: sizes.iconButton,
+    borderRadius: sizes.iconButton / 2,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#303330',
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },

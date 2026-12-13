@@ -23,6 +23,7 @@ import MapView, {
 } from 'react-native-maps';
 import { ConfirmedTerritory } from '../services/runStorage';
 import { ILAQA_MAP_STYLE } from '../theme/mapStyle';
+import { colors, radius, sizes, text } from '../theme/tokens';
 
 const KARACHI_REGION: Region = {
   latitude: 24.8607,
@@ -34,7 +35,7 @@ const KARACHI_REGION: Region = {
 // "#RRGGBB" -> "rgba(r, g, b, alpha)" for translucent territory fills.
 function withAlpha(hex: string, alpha: number): string {
   const value = parseInt(hex.replace('#', ''), 16);
-  if (!Number.isFinite(value)) return `rgba(198, 255, 53, ${alpha})`;
+  if (!Number.isFinite(value)) return `rgba(212, 255, 0, ${alpha})`;
   const r = (value >> 16) & 255;
   const g = (value >> 8) & 255;
   const b = value & 255;
@@ -99,7 +100,7 @@ function RunMap({
               longitude: location.longitude,
             }}
             title="Your Location"
-            pinColor="#C6FF35"
+            pinColor={colors.volt}
           />
         )}
 
@@ -109,8 +110,8 @@ function RunMap({
             <Polyline
               key={index}
               coordinates={segment}
-              strokeColor="#C6FF35"
-              strokeWidth={5}
+              strokeColor={colors.chalk}
+              strokeWidth={4}
               lineCap="round"
               lineJoin="round"
             />
@@ -118,8 +119,10 @@ function RunMap({
         )}
 
         {territories.map((territory) => {
-          // Each runner has their own colour; fall back to ILAQA lime.
-          const color = territory.colorHex ?? '#C6FF35';
+          // Your own land is volt; other runners keep their own colour.
+          const color = territory.isMine
+            ? colors.volt
+            : territory.colorHex ?? colors.volt;
           const isNew = highlightIds.includes(territory.territoryId);
           return (
             <Polygon
@@ -129,9 +132,9 @@ function RunMap({
               key={`saved-${territory.territoryId}-${territory.boundary.length}-${territory.holes?.length ?? 0}-${territory.areaSquareMeters}-${isNew ? 'new' : 'old'}`}
               coordinates={territory.boundary}
               holes={territory.holes}
-              fillColor={withAlpha(color, isNew ? 0.6 : 0.35)}
+              fillColor={withAlpha(color, isNew ? 0.6 : 0.25)}
               strokeColor={color}
-              strokeWidth={isNew ? 5 : 3}
+              strokeWidth={isNew ? 4 : territory.isMine ? 2 : 1.5}
               tappable
               onPress={() => showTerritoryDetails(territory)}
             />
@@ -144,7 +147,7 @@ function RunMap({
         onPress={onRecenter}
         disabled={!location}
       >
-        <Ionicons name="locate" size={24} color="#C6FF35" />
+        <Ionicons name="locate-outline" size={22} color={colors.chalk} />
       </TouchableOpacity>
 
       {claimMessage && (
@@ -153,15 +156,15 @@ function RunMap({
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
         >
-          <Ionicons name="flag" size={18} color="#C6FF35" />
+          <Ionicons name="shield-checkmark-outline" size={22} color={colors.volt} />
           <Text style={styles.claimText}>{claimMessage}</Text>
         </View>
       )}
 
       {loading && (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color="#C6FF35" />
-          <Text style={styles.loadingText}>FINDING YOUR LOCATION...</Text>
+          <ActivityIndicator size="large" color={colors.volt} />
+          <Text style={styles.loadingText}>Finding your location…</Text>
         </View>
       )}
     </View>
@@ -176,9 +179,9 @@ const styles = StyleSheet.create({
     minHeight: 0,
     maxHeight: '65%',
     marginHorizontal: 12,
-    borderRadius: 16,
+    borderRadius: radius.card,
     overflow: 'hidden',
-    backgroundColor: '#1B1D1B',
+    backgroundColor: colors.surface,
   },
   map: {
     position: 'absolute',
@@ -187,18 +190,19 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
+  // Board .iconbtn: 44 round, surface, subtle border.
   recenterButton: {
     position: 'absolute',
     right: 16,
     bottom: 18,
-    backgroundColor: '#0C0D0C',
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    backgroundColor: colors.surface,
+    width: sizes.iconButton,
+    height: sizes.iconButton,
+    borderRadius: sizes.iconButton / 2,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#C6FF35',
+    borderColor: colors.borderSubtle,
   },
   loadingOverlay: {
     position: 'absolute',
@@ -206,10 +210,11 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     alignItems: 'center',
-    backgroundColor: '#0C0D0C',
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
     padding: 16,
   },
+  // Board 12 banner: forest card, 16 radius, Archivo 900 italic title.
   claimBanner: {
     position: 'absolute',
     top: 16,
@@ -217,24 +222,20 @@ const styles = StyleSheet.create({
     right: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#0C0D0C',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#C6FF35',
-    paddingVertical: 12,
+    gap: 12,
+    backgroundColor: colors.forest,
+    borderRadius: radius.card,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   claimText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
+    ...text.display,
+    flex: 1,
+    fontSize: 20,
+    lineHeight: 22,
   },
   loadingText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
+    ...text.caption,
     marginTop: 10,
   },
 });
