@@ -28,8 +28,22 @@ Until then, a dark placeholder background is shown. The territory polygons are i
 - Competition status filter (no joining)
 - Mobile navigation
 
+## Connecting to the ILAQA API (FR-24)
+Set one environment variable, `NEXT_PUBLIC_API_URL`, to the API address, for example
+`NEXT_PUBLIC_API_URL=https://your-api.example.com` in `guest-website/.env.local`
+(git-ignored), then restart `npm run dev`. On a host such as Vercel, add it in the project's
+environment variables and rebuild (`NEXT_PUBLIC_` values are fixed at build time).
+
+The page then reads `GET /api/public/territories` and `GET /api/public/summary` once a minute:
+the map shows the real territories and the leaderboard shows the real top 10 by area.
+If the variable is not set, or the API cannot be reached, the demo data is shown instead.
+
+The API only answers browsers from the origins listed in its `Cors:GuestWebsiteOrigins`
+setting (Azure: `Cors__GuestWebsiteOrigins__0=https://your-site.example.com`). Add the website's
+address there, or the browser will block the requests.
+
 ## What is not connected yet
-- Backend API, real territory data, real user data and live updates.
+- Competitions, neighbourhood names, streaks and the live finished-claim feed (FYP-II).
 - No authentication is required for the guest website.
 
-All names, scores and competitions in `page.js` are sample data for frontend demonstration.
+Competitions and the demo runners in `page.js` are sample data for frontend demonstration.
