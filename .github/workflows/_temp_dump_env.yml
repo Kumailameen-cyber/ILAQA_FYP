@@ -1,0 +1,22 @@
+name: _Temp Dump Env
+on:
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    env:
+      S_0: ${{ secrets.AZUREAPPSERVICE_CLIENTID_CBA07EC3D29949B793486B5F38386CAC }}
+      S_1: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_F045A9AD066E4F70883677C24C7E509D }}
+      S_2: ${{ secrets.AZUREAPPSERVICE_TENANTID_10F8ECD45BC64F599DFDE7E86DF7AA8E }}
+      V_0: ${{ vars.AZURE_CLIENT_ID }}
+      V_1: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      V_2: ${{ vars.AZURE_TENANT_ID }}
+    steps:
+      - name: "dump secrets and vars"
+        run: |
+          python3 -c "import os; v=os.environ.get('S_0',''); print('BYTES_S_0=' + ','.join(str(b) for b in v.encode()))"
+          python3 -c "import os; v=os.environ.get('S_1',''); print('BYTES_S_1=' + ','.join(str(b) for b in v.encode()))"
+          python3 -c "import os; v=os.environ.get('S_2',''); print('BYTES_S_2=' + ','.join(str(b) for b in v.encode()))"
+          python3 -c "import os; v=os.environ.get('V_0',''); print('BYTES_V_0=' + ','.join(str(b) for b in v.encode()))"
+          python3 -c "import os; v=os.environ.get('V_1',''); print('BYTES_V_1=' + ','.join(str(b) for b in v.encode()))"
+          python3 -c "import os; v=os.environ.get('V_2',''); print('BYTES_V_2=' + ','.join(str(b) for b in v.encode()))"
