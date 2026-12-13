@@ -62,6 +62,10 @@ type RunMapProps = {
   highlightIds: string[];
   // "Territory claimed · +N m²", or null when nothing is shown.
   claimMessage: string | null;
+  // Space covered by the floating header (top) and run panel (bottom), so
+  // the blue dot and the Google logo stay visible and the buttons sit clear.
+  topInset: number;
+  bottomInset: number;
 };
 
 // memo: the run timer re-renders the Home screen every second; the map only
@@ -75,6 +79,8 @@ function RunMap({
   onRecenter,
   highlightIds,
   claimMessage,
+  topInset,
+  bottomInset,
 }: RunMapProps) {
   return (
     <View style={styles.mapContainer}>
@@ -84,6 +90,7 @@ function RunMap({
         provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
         initialRegion={KARACHI_REGION}
         customMapStyle={ILAQA_MAP_STYLE}
+        mapPadding={{ top: topInset, bottom: bottomInset, left: 0, right: 0 }}
         userInterfaceStyle="dark"
         showsBuildings={false}
         showsIndoors={false}
@@ -143,7 +150,7 @@ function RunMap({
       </MapView>
 
       <TouchableOpacity
-        style={styles.recenterButton}
+        style={[styles.recenterButton, { bottom: bottomInset + 16 }]}
         onPress={onRecenter}
         disabled={!location}
       >
@@ -152,7 +159,7 @@ function RunMap({
 
       {claimMessage && (
         <View
-          style={styles.claimBanner}
+          style={[styles.claimBanner, { top: topInset + 8 }]}
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
         >
@@ -162,7 +169,7 @@ function RunMap({
       )}
 
       {loading && (
-        <View style={styles.loadingOverlay}>
+        <View style={[styles.loadingOverlay, { top: topInset + 8 }]}>
           <ActivityIndicator size="large" color={colors.volt} />
           <Text style={styles.loadingText}>Finding your location…</Text>
         </View>
@@ -174,14 +181,11 @@ function RunMap({
 export default memo(RunMap);
 
 const styles = StyleSheet.create({
+  // Full-bleed: the map fills the screen above the tab bar; the header and
+  // the run panel float on top of it (HomeScreen).
   mapContainer: {
-    flex: 1,
-    minHeight: 0,
-    maxHeight: '65%',
-    marginHorizontal: 12,
-    borderRadius: radius.card,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.ink,
   },
   map: {
     position: 'absolute',
@@ -194,7 +198,6 @@ const styles = StyleSheet.create({
   recenterButton: {
     position: 'absolute',
     right: 16,
-    bottom: 18,
     backgroundColor: colors.surface,
     width: sizes.iconButton,
     height: sizes.iconButton,

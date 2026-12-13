@@ -1,10 +1,13 @@
-// Home tab: the run-tracking screen. Puts together the header (GPS pill and
-// logout), the map (RunMap) and the run controls (RunPanel). The run logic
+// Home tab: the run-tracking screen (board 09/11/12). The map (RunMap) fills
+// the screen; the header (GPS pill, logout) and the run panel (RunPanel)
+// float on top of it. Their measured heights are given to the map as padding
+// so the blue dot and the Google logo stay clear of them. The run logic
 // lives in hooks/useRunTracking and the map territories in
 // hooks/useMapTerritories.
 
+import { useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -42,14 +45,36 @@ export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
   const newLand = useNewLand(savedTerritories, loaded);
   const run = useRunTracking({ runnerId, refreshTerritories, onLogout });
 
+  // Measured heights of the floating header and panel.
+  const insets = useSafeAreaInsets();
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [panelHeight, setPanelHeight] = useState(0);
+
   const pill = gpsPill(run.runStatus, run.location !== null);
   const ownLand = summarizeOwnLand(savedTerritories);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <StatusBar style="light" />
 
-      <View style={styles.header}>
+      <RunMap
+        mapRef={run.mapRef}
+        location={run.location}
+        routeSegments={run.routeSegments}
+        territories={savedTerritories}
+        loading={run.loading}
+        onRecenter={run.recenterMap}
+        highlightIds={newLand.highlightIds}
+        claimMessage={newLand.message}
+        topInset={headerHeight}
+        bottomInset={panelHeight}
+      />
+
+      <View
+        style={[styles.header, { paddingTop: insets.top + 12 }]}
+        onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
+        pointerEvents="box-none"
+      >
         <Pill label={pill.label} dotColor={pill.dotColor} />
 
         <Pressable
@@ -62,34 +87,28 @@ export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
         </Pressable>
       </View>
 
-      <RunMap
-        mapRef={run.mapRef}
-        location={run.location}
-        routeSegments={run.routeSegments}
-        territories={savedTerritories}
-        loading={run.loading}
-        onRecenter={run.recenterMap}
-        highlightIds={newLand.highlightIds}
-        claimMessage={newLand.message}
-      />
-
-      <RunPanel
-        runStatus={run.runStatus}
-        locationError={run.locationError}
-        syncMessage={run.syncMessage}
-        distanceMeters={run.distanceMeters}
-        elapsedSeconds={run.elapsedSeconds}
-        landSquareMeters={ownLand.areaSquareMeters}
-        territoryCount={ownLand.count}
-        loading={run.loading}
-        startingRun={run.startingRun}
-        restoringRun={run.restoringRun}
-        onStart={run.startRun}
-        onPause={run.pauseRun}
+      <View
+          style={styles.panelWrapper}
+          onLayout={(event) => setPanelHeight(event.nativeEvent.layout.height)}
+        >
+        <RunPanel
+          runStatus={run.runStatus}
+          locationError={run.locationError}
+          syncMessage={run.syncMessage}
+          distanceMeters={run.distanceMeters}
+          elapsedSeconds={run.elapsedSeconds}
+          landSquareMeters={ownLand.areaSquareMeters}
+          territoryCount={ownLand.count}
+          loading={run.loading}
+          startingRun={run.startingRun}
+          restoringRun={run.restoringRun}
+          onStart={run.startRun}
+          onPause={run.pauseRun}
         onResume={run.resumeRun}
         onFinish={run.finishRun}
       />
-    </SafeAreaView>
+      </View>
+    </View>
   );
 }
 
@@ -98,13 +117,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.ink,
   },
+  // Floats over the top of the map; touches outside the buttons reach the map.
   header: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 12,
     paddingBottom: 12,
+  },
+  // Floats over the bottom of the map, above the tab bar.
+  panelWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   // Board .iconbtn.
   iconButton: {
