@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const runners = [
   { name: "Abdul Rehman", area: "Malir Cantt", territory: 12.84, distance: 186.2, streak: 12 },
@@ -43,6 +43,124 @@ const navigation = [
   { id: "how-it-works", label: "How It Works" },
 ];
 
+// FR-24: real data from the ILAQA API (GET /api/public/territories,
+// /api/public/summary and /api/public/leaderboard?metric=...). The API
+// address comes from NEXT_PUBLIC_API_URL
+// (for example https://your-api.example.com). When it is not set, or the API
+// cannot be reached, the page keeps showing the demo data above.
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+const REFRESH_MS = 60000;
+
+async function loadPublicData() {
+  const options = { signal: AbortSignal.timeout(8000) };
+  const [territories, summary] = await Promise.all([
+    fetch(`${API_URL}/api/public/territories`, options),
+    fetch(`${API_URL}/api/public/summary`, options),
+  ]);
+  if (!territories.ok || !summary.ok) throw new Error("ILAQA API error");
+  return { territories: await territories.json(), summary: await summary.json() };
+}
+
+// The leaderboard tabs. "value" from the API is m² (area), metres (distance)
+// or a count (territories).
+const METRICS = [
+  { key: "area", tab: "AREA", column: "AREA" },
+  { key: "distance", tab: "DISTANCE", column: "DISTANCE" },
+  { key: "territories", tab: "TERRITORIES", column: "TERRITORIES" },
+];
+
+async function loadLeaderboard(metric) {
+  const response = await fetch(
+    `${API_URL}/api/public/leaderboard?metric=${metric}&limit=10`,
+    { signal: AbortSignal.timeout(8000) }
+  );
+  if (!response.ok) throw new Error("ILAQA API error");
+  return response.json();
+}
+
+function formatMetricValue(metric, value) {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (metric === "territories") return String(Math.round(value));
+  if (metric === "distance") {
+    return value < 1000
+      ? `${Math.round(value)} m`
+      : `${(value / 1000).toFixed(2)} km`;
+  }
+  return formatArea(value);
+}
+
+// "Updated 3 min ago" from the newest territory change (ISO time, UTC).
+function formatUpdated(lastUpdatedUtc, now) {
+  if (!lastUpdatedUtc) return "No land claimed yet";
+  const time = new Date(lastUpdatedUtc).getTime();
+  if (!Number.isFinite(time)) return "";
+  const minutes = Math.max(0, Math.floor((now - time) / 60000));
+  if (minutes < 1) return "Updated just now";
+  if (minutes < 60) return `Updated ${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Updated ${hours} h ago`;
+  return `Updated ${Math.floor(hours / 24)} d ago`;
+}
+
+// 1234.6 -> "1,235 m²"; one km² or more -> "1.25 km²"
+function formatArea(squareMeters) {
+  if (!Number.isFinite(squareMeters) || squareMeters < 0) return "—";
+  return squareMeters < 1000000
+    ? `${Math.round(squareMeters).toLocaleString("en-US")} m²`
+    : `${(squareMeters / 1000000).toFixed(2)} km²`;
+}
+
+// Draws the real territories (outer edge, holes cut out, owner colour).
+// No map library: longitude/latitude are projected to a flat picture.
+function TerritoryMap({ territories }) {
+  const points = territories.flatMap((t) => t.boundary);
+  if (points.length === 0) {
+    return <div className="map-empty">No territories have been claimed yet.</div>;
+  }
+
+  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+  for (const p of points) {
+    minLat = Math.min(minLat, p.latitude);
+    maxLat = Math.max(maxLat, p.latitude);
+    minLng = Math.min(minLng, p.longitude);
+    maxLng = Math.max(maxLng, p.longitude);
+  }
+  const squeeze = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
+  const width = (maxLng - minLng) * squeeze;
+  const height = maxLat - minLat;
+  const pad = Math.max(width, height, 0.001) * 0.05;
+
+  const ring = (ringPoints) =>
+    ringPoints
+      .map((p, i) => `${i === 0 ? "M" : "L"}${(p.longitude - minLng) * squeeze} ${maxLat - p.latitude}`)
+      .join(" ") + " Z";
+
+  return (
+    <svg
+      viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`}
+      role="img"
+      aria-label="Karachi territories"
+      style={{ display: "block", width: "100%", height: "auto", maxHeight: 420, background: "#121615" }}
+    >
+      {territories.map((t, index) => (
+        <path
+          key={index}
+          d={[t.boundary, ...(t.holes || [])].map(ring).join(" ")}
+          fillRule="evenodd"
+          fill={t.colorHex}
+          fillOpacity={0.45}
+          stroke={t.colorHex}
+          strokeWidth={t.isShielded ? 2 : 1}
+          strokeDasharray={t.isShielded ? undefined : "4 3"}
+          vectorEffect="non-scaling-stroke"
+        >
+          <title>{`${t.ownerLabel} · ${formatArea(t.areaSquareMeters)}${t.isShielded ? " · shielded" : " · vulnerable"}`}</title>
+        </path>
+      ))}
+    </svg>
+  );
+}
+
 function Arrow() {
   return <span aria-hidden="true">↗</span>;
 }
@@ -63,10 +181,8 @@ function PodiumCard({ runner, rank }) {
           .slice(0, 2)}
       </div>
       <h3>{runner.name}</h3>
-      <p>{runner.area}</p>
-      <strong>
-        {runner.territory.toFixed(2)} <small>km²</small>
-      </strong>
+      {runner.place && <p>{runner.place}</p>}
+      <strong>{runner.value}</strong>
     </article>
   );
 }
@@ -75,6 +191,58 @@ export default function Home() {
   const [theme, setTheme] = useState("dark");
   const [menuOpen, setMenuOpen] = useState(false);
   const [area, setArea] = useState("All Areas");
+  const [live, setLive] = useState(null); // real API data, or null = demo
+  const [metric, setMetric] = useState("area");
+  const [liveBoard, setLiveBoard] = useState(null); // leaderboard rows, or null
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!API_URL) return undefined;
+    let stopped = false;
+
+    async function refresh() {
+      try {
+        const data = await loadPublicData();
+        if (!stopped) setLive(data);
+      } catch {
+        // API unreachable: keep whatever is shown (demo data at first).
+      }
+    }
+
+    refresh();
+    const timer = setInterval(refresh, REFRESH_MS);
+    // Keeps "Updated N min ago" moving between refreshes.
+    const clock = setInterval(() => setNow(Date.now()), 30000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      clearInterval(clock);
+    };
+  }, []);
+
+  // The selected leaderboard tab: loaded again when the tab changes and every
+  // minute. If it fails, the board falls back to the summary / demo data.
+  useEffect(() => {
+    if (!API_URL) return undefined;
+    let stopped = false;
+    setLiveBoard(null);
+
+    async function refreshBoard() {
+      try {
+        const rows = await loadLeaderboard(metric);
+        if (!stopped) setLiveBoard(rows);
+      } catch {
+        // keep the fallback
+      }
+    }
+
+    refreshBoard();
+    const timer = setInterval(refreshBoard, REFRESH_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [metric]);
 
   const areas = [
     "All Areas",
@@ -85,6 +253,31 @@ export default function Home() {
     area === "All Areas"
       ? runners
       : runners.filter((runner) => runner.area === area);
+
+  // One shape for the podium and table, from the API or the demo data.
+  // The live board is the leaderboard endpoint for the chosen tab; if that
+  // call failed, the area top list from the summary is used for the area tab.
+  const liveRows = liveBoard ?? (metric === "area" ? live?.summary.topByArea : null);
+  const board = liveRows
+    ? liveRows.map((entry) => ({
+        rank: entry.rank,
+        name: entry.name,
+        place: null,
+        value: formatMetricValue(metric, entry.value),
+      }))
+    : runners.map((runner, index) => ({
+        rank: index + 1,
+        name: runner.name,
+        place: runner.area,
+        value: `${runner.territory.toFixed(2)} km²`,
+      }));
+
+  const showLive = Boolean(liveRows);
+  const columnLabel = METRICS.find((item) => item.key === metric).column;
+
+  const tableRows = showLive
+    ? board
+    : filteredRunners.map((runner) => board[runners.indexOf(runner)]);
 
   function navigate(id) {
     setMenuOpen(false);
@@ -260,24 +453,46 @@ export default function Home() {
 
             <div className="elite-layout">
               <div className="podium">
-                <PodiumCard runner={runners[1]} rank={2} />
-                <PodiumCard runner={runners[0]} rank={1} />
-                <PodiumCard runner={runners[2]} rank={3} />
+                {[2, 1, 3].map(
+                  (place) =>
+                    board[place - 1] && (
+                      <PodiumCard key={place} runner={board[place - 1]} rank={place} />
+                    )
+                )}
               </div>
 
               <div className="rankings-panel">
                 <div className="rankings-heading">
                   <h3>TOP RUNNERS ↗</h3>
 
-                  <select
-                    value={area}
-                    onChange={(event) => setArea(event.target.value)}
-                    aria-label="Filter runners by area"
-                  >
-                    {areas.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
+                  {API_URL && (
+                    <div className="metric-tabs" role="tablist" aria-label="Leaderboard">
+                      {METRICS.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={metric === item.key}
+                          className={metric === item.key ? "active" : ""}
+                          onClick={() => setMetric(item.key)}
+                        >
+                          {item.tab}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {!showLive && (
+                    <select
+                      value={area}
+                      onChange={(event) => setArea(event.target.value)}
+                      aria-label="Filter runners by area"
+                    >
+                      {areas.map((item) => (
+                        <option key={item}>{item}</option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <div className="table-scroll">
@@ -286,25 +501,24 @@ export default function Home() {
                       <tr>
                         <th>RANK</th>
                         <th>RUNNER</th>
-                        <th>AREA</th>
-                        <th>TERRITORY</th>
+                        {!showLive && <th>AREA</th>}
+                        <th>{showLive ? columnLabel : "TERRITORY"}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredRunners.map((runner) => (
-                        <tr key={runner.name}>
-                          <td>
-                            #{String(runners.indexOf(runner) + 1).padStart(2, "0")}
-                          </td>
-                          <td className="runner-name">
-                            {runner.name}
-                          </td>
-                          <td>{runner.area}</td>
-                          <td className="accent">
-                            {runner.territory.toFixed(2)} km²
-                          </td>
+                      {tableRows.map((row) => (
+                        <tr key={`${row.rank}-${row.name}`}>
+                          <td>#{String(row.rank).padStart(2, "0")}</td>
+                          <td className="runner-name">{row.name}</td>
+                          {!showLive && <td>{row.place}</td>}
+                          <td className="accent">{row.value}</td>
                         </tr>
                       ))}
+                      {showLive && tableRows.length === 0 && (
+                        <tr>
+                          <td colSpan={3}>No land has been claimed yet.</td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -335,14 +549,28 @@ export default function Home() {
 
             <div className="map-card">
               <div className="map-card-top">
-                KARACHI / TERRITORY PREVIEW
-                <span>● DEMO VIEW</span>
+                {live ? "KARACHI / LIVE TERRITORIES" : "KARACHI / TERRITORY PREVIEW"}
+                <span>{live ? "● LIVE" : "● DEMO VIEW"}</span>
               </div>
 
-              <img
-                src="/Map%20.jpg"
-                alt="Karachi territory map preview"
-              />
+              {live ? (
+                <>
+                  <TerritoryMap territories={live.territories} />
+                  <p className="map-totals">
+                    {live.summary.territoryCount} territories ·{" "}
+                    {live.summary.runnersWithLand} runners ·{" "}
+                    {formatArea(live.summary.totalAreaSquareMeters)}
+                  </p>
+                  <p className="map-updated">
+                    {formatUpdated(live.summary.lastUpdatedUtc, now)}
+                  </p>
+                </>
+              ) : (
+                <img
+                  src="/Map%20.jpg"
+                  alt="Karachi territory map preview"
+                />
+              )}
 
               <div className="map-overlay">
                 EXPLORE THE STREETS <Arrow />
