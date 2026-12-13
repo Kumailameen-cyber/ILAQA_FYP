@@ -5,16 +5,20 @@ import { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
+  Pressable,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
+import PasswordInput from '../components/PasswordInput';
 import { MessagePopup, usePopup } from '../components/AppPopup';
-import { passwordResetStyles } from '../components/authStyles';
+import { Button, Logo } from '../components/ui';
+import { authStyles } from '../components/authStyles';
+import { colors } from '../theme/tokens';
 import {
   errorMessage,
   postJson,
@@ -125,137 +129,93 @@ export default function NewPasswordScreen({
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
+    <SafeAreaView style={authStyles.container}>
+      <StatusBar style="light" />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Text style={styles.brand}>ILAQA.</Text>
-
-        <Text style={styles.heading}>NEW PASSWORD</Text>
-
-        <Text style={styles.description}>
-          Your verification code was accepted. Create a new password to secure
-          your ILAQA account.
-        </Text>
-
-        <Text style={styles.label}>NEW PASSWORD</Text>
-        <NewPasswordField
-          placeholder="Enter new password"
-          value={newPassword}
-          onChangeText={setNewPassword}
-          disabled={busy}
-        />
-
-        <Text style={styles.label}>CONFIRM PASSWORD</Text>
-        <NewPasswordField
-          placeholder="Confirm new password"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          disabled={busy}
-        />
-
-        <Text style={styles.hint}>
-          Use a strong password that meets the registration requirements.
-        </Text>
-
-        <TouchableOpacity
-          style={[styles.button, busy && styles.disabledButton]}
-          onPress={handleResetPassword}
-          disabled={busy}
-          activeOpacity={0.8}
+        <ScrollView
+          contentContainerStyle={authStyles.content}
+          keyboardShouldPersistTaps="handled"
         >
-          {loading ? (
-            <ActivityIndicator color="#0C0D0C" />
-          ) : (
-            <Text style={styles.buttonText}>RESET PASSWORD →</Text>
-          )}
-        </TouchableOpacity>
+          <View style={authStyles.topRow}>
+            <Pressable
+              style={authStyles.backButton}
+              onPress={handleBackToLogin}
+              accessibilityRole="button"
+              accessibilityLabel="Back to log in"
+            >
+              <Ionicons name="chevron-back" size={24} color={colors.chalk} />
+            </Pressable>
+            <Logo iconSize={24} textSize={20} />
+            <View style={authStyles.topRowSpacer} />
+          </View>
 
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={handleBackToLogin}
-          disabled={busy}
-        >
-          {cancelling ? (
-            <ActivityIndicator color="#C6FF35" />
-          ) : (
-            <Text style={styles.backText}>← BACK TO LOGIN</Text>
-          )}
-        </TouchableOpacity>
-      </ScrollView>
+          <Text style={[authStyles.title, styles.title]}>
+            New{'\n'}
+            <Text style={authStyles.accent}>password</Text>
+          </Text>
+          <Text style={[authStyles.subtitle, styles.subtitle]}>
+            Your verification code was accepted. Create a new password to secure
+            your ILAQA account.
+          </Text>
+
+          <View style={styles.fields}>
+            <PasswordInput
+              label="New password"
+              placeholder="Enter new password"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              editable={!busy}
+              autoComplete="new-password"
+            />
+            <PasswordInput
+              label="Confirm password"
+              placeholder="Confirm new password"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              editable={!busy}
+              autoComplete="new-password"
+            />
+          </View>
+
+          <Text style={[authStyles.hint, styles.hint]}>
+            Use a strong password that meets the registration requirements.
+          </Text>
+
+          <Button
+            label="Reset password"
+            onPress={handleResetPassword}
+            loading={loading}
+            disabled={cancelling}
+            style={styles.submit}
+            icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
+          />
+
+          <Pressable
+            style={styles.ghost}
+            onPress={handleBackToLogin}
+            disabled={busy}
+          >
+            <Text style={authStyles.ghostLabel}>
+              {cancelling ? 'Going back…' : 'Back to log in'}
+            </Text>
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <MessagePopup popup={popup} onClose={closePopup} />
-    </KeyboardAvoidingView>
-  );
-}
-
-// Password box with its own SHOW/HIDE toggle.
-function NewPasswordField({
-  placeholder,
-  value,
-  onChangeText,
-  disabled,
-}: {
-  placeholder: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  disabled: boolean;
-}) {
-  const [visible, setVisible] = useState(false);
-
-  return (
-    <View style={styles.inputContainer}>
-      <TextInput
-        style={styles.passwordInput}
-        placeholder={placeholder}
-        placeholderTextColor="#777777"
-        secureTextEntry={!visible}
-        autoCapitalize="none"
-        autoCorrect={false}
-        value={value}
-        onChangeText={onChangeText}
-        editable={!disabled}
-        autoComplete="new-password"
-      />
-      <TouchableOpacity
-        onPress={() => setVisible((previous) => !previous)}
-        style={styles.visibilityButton}
-        disabled={disabled}
-      >
-        <Text style={styles.visibilityText}>{visible ? 'HIDE' : 'SHOW'}</Text>
-      </TouchableOpacity>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  ...passwordResetStyles,
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1B1D1B',
-    borderColor: '#333633',
-    borderWidth: 1,
-    borderRadius: 12,
-    marginBottom: 22,
-  },
-  passwordInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  visibilityButton: { paddingHorizontal: 16, paddingVertical: 14 },
-  visibilityText: { color: '#C6FF35', fontSize: 11, fontWeight: '800' },
-  hint: {
-    color: '#888888',
-    fontSize: 12,
-    lineHeight: 19,
-    marginBottom: 20,
-  },
+  flex: { flex: 1 },
+  title: { marginTop: 22 },
+  subtitle: { marginTop: 14 },
+  ghost: { alignItems: 'center', justifyContent: 'center', height: 56, marginTop: 8 },
+  fields: { gap: 20, marginTop: 32 },
+  hint: { marginTop: 14 },
+  submit: { marginTop: 24 },
 });

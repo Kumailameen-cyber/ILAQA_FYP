@@ -108,13 +108,15 @@ export default function DeleteAccount({
               ENTER YOUR PASSWORD TO CONFIRM
             </Text>
 
-            <PasswordInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Current password"
-              autoComplete="current-password"
-              editable={!deleting}
-            />
+            <View style={{ marginBottom: 22 }}>
+              <PasswordInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Current password"
+                autoComplete="current-password"
+                editable={!deleting}
+              />
+            </View>
 
             <TouchableOpacity
               style={[styles.confirmDeleteButton, !canDelete && styles.disabled]}

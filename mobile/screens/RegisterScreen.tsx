@@ -2,20 +2,15 @@
 // verify their email.
 
 import { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-} from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import PasswordInput from '../components/PasswordInput';
 import { MessagePopup, usePopup } from '../components/AppPopup';
-import { signInStyles } from '../components/authStyles';
+import { Button, Logo, TextField } from '../components/ui';
+import { authStyles } from '../components/authStyles';
+import { colors, fonts } from '../theme/tokens';
 import { postJson } from '../services/api';
 
 type RegisterScreenProps = {
@@ -95,84 +90,114 @@ export default function RegisterScreen({
     }
   };
 
+  // Live hints only; the server still checks the password on submit.
+  const passwordRules = [
+    { label: '8+ characters', met: password.length >= 8 },
+    { label: 'A number', met: /[0-9]/.test(password) },
+    { label: 'Uppercase', met: /[A-Z]/.test(password) },
+  ];
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={authStyles.container}>
       <StatusBar style="light" />
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={authStyles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.logo}>ILAQA®</Text>
-
-        <View style={styles.heading}>
-          <Text style={styles.title}>OWN YOUR</Text>
-          <Text style={[styles.title, styles.accent]}>GROUND.</Text>
-          <Text style={styles.subtitle}>
-            Create your account. Your city is waiting.
-          </Text>
+        <View style={authStyles.topRow}>
+          <Pressable
+            style={authStyles.backButton}
+            onPress={onGoToLogin}
+            accessibilityRole="button"
+            accessibilityLabel="Back to log in"
+          >
+            <Ionicons name="chevron-back" size={24} color={colors.chalk} />
+          </Pressable>
+          <Logo iconSize={24} textSize={20} />
+          <View style={authStyles.topRowSpacer} />
         </View>
 
-        <Text style={styles.label}>USERNAME</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="runner01"
-          placeholderTextColor="#777"
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={username}
-          onChangeText={setUsername}
-          editable={!loading}
-        />
+        <Text style={[authStyles.title, styles.title]}>
+          Create{'\n'}
+          <Text style={authStyles.accent}>your account.</Text>
+        </Text>
+        <Text style={[authStyles.subtitle, styles.subtitle]}>
+          Join ILAQA and start owning your city.
+        </Text>
 
-        <Text style={styles.label}>DISPLAY NAME</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Your name"
-          placeholderTextColor="#777"
-          value={displayName}
-          onChangeText={setDisplayName}
-          editable={!loading}
-        />
+        <View style={styles.fields}>
+          <TextField
+            label="Username"
+            icon="at-outline"
+            placeholder="Choose a username"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={username}
+            onChangeText={setUsername}
+            editable={!loading}
+          />
 
-        <Text style={styles.label}>EMAIL ADDRESS</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="you@example.com"
-          placeholderTextColor="#777"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={email}
-          onChangeText={setEmail}
-          editable={!loading}
-        />
+          <TextField
+            label="Display name"
+            icon="person-outline"
+            placeholder="Your name, shown to others"
+            value={displayName}
+            onChangeText={setDisplayName}
+            editable={!loading}
+          />
 
-        <Text style={styles.label}>PASSWORD</Text>
-        <PasswordInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder="At least 8 characters"
-          autoComplete="new-password"
-          editable={!loading}
-        />
+          <TextField
+            label="Email"
+            icon="mail-outline"
+            placeholder="Enter your email"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={email}
+            onChangeText={setEmail}
+            editable={!loading}
+          />
 
-        <TouchableOpacity
-          style={[styles.button, loading && styles.disabled]}
+          <View style={styles.passwordBlock}>
+            <PasswordInput
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Create a password"
+              autoComplete="new-password"
+              editable={!loading}
+            />
+
+            <View style={styles.rules}>
+              {passwordRules.map((rule) => (
+                <View key={rule.label} style={styles.rule}>
+                  <Ionicons
+                    name={rule.met ? 'checkmark' : 'ellipse-outline'}
+                    size={14}
+                    color={rule.met ? colors.success : colors.text2}
+                  />
+                  <Text style={styles.ruleText}>{rule.label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+
+        <Button
+          label="Sign up"
           onPress={handleRegister}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#101310" />
-          ) : (
-            <Text style={styles.buttonText}>CREATE ACCOUNT →</Text>
-          )}
-        </TouchableOpacity>
+          loading={loading}
+          style={styles.submit}
+          icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
+        />
 
-        <Text style={styles.footer}>
-          Already a runner?{' '}
-          <Text style={styles.footerLink} onPress={onGoToLogin}>
-            Sign in
+        <View style={styles.spacer} />
+
+        <Text style={authStyles.footer}>
+          Already have an account?{' '}
+          <Text style={authStyles.footerLink} onPress={onGoToLogin}>
+            Log in
           </Text>
         </Text>
       </ScrollView>
@@ -183,10 +208,17 @@ export default function RegisterScreen({
 }
 
 const styles = StyleSheet.create({
-  ...signInStyles,
-  subtitle: {
-    color: '#999E99',
-    fontSize: 14,
-    marginTop: 15,
+  title: { fontSize: 38, lineHeight: 36, marginTop: 22 },
+  subtitle: { marginTop: 10, fontSize: 15 },
+  fields: { gap: 14, marginTop: 22 },
+  passwordBlock: { gap: 8 },
+  rules: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  rule: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  ruleText: {
+    color: colors.text2,
+    fontFamily: fonts.body,
+    fontSize: 12,
   },
+  submit: { marginTop: 24 },
+  spacer: { flex: 1, minHeight: 24 },
 });

@@ -5,17 +5,18 @@ import { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
   ScrollView,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import PasswordInput from '../components/PasswordInput';
 import AppPopup from '../components/AppPopup';
-import { signInStyles } from '../components/authStyles';
+import { Button, Logo, TextField } from '../components/ui';
+import { authStyles } from '../components/authStyles';
+import { colors, radius, text } from '../theme/tokens';
 import { postJson } from '../services/api';
 import { Runner, saveTokens } from '../services/session';
 
@@ -167,98 +168,97 @@ export default function LoginScreen({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={authStyles.container}>
       <StatusBar style="light" />
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={authStyles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.logo}>ILAQA®</Text>
-
-        <View style={styles.heading}>
-          <Text style={styles.title}>WELCOME</Text>
-          <Text style={[styles.title, styles.accent]}>BACK.</Text>
-          <Text style={styles.subtitle}>
-            Your ground is waiting. Sign in to continue.
-          </Text>
+        <View style={styles.logoRow}>
+          <Logo />
         </View>
 
-        <Text style={styles.label}>EMAIL OR USERNAME</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Email or username"
-          placeholderTextColor="#777"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          value={emailOrUsername}
-          onChangeText={(value) => {
-            setEmailOrUsername(value);
-            resetVerification();
-          }}
-        />
+        <Text style={[authStyles.title, styles.title]}>
+          Welcome{'\n'}
+          <Text style={authStyles.accent}>back.</Text>
+        </Text>
+        <Text style={[authStyles.subtitle, styles.subtitle]}>
+          Log in to continue your run.
+        </Text>
 
-        <Text style={styles.label}>PASSWORD</Text>
-        <PasswordInput
-          value={password}
-          onChangeText={(value) => {
-            setPassword(value);
-            resetVerification();
-          }}
-          placeholder="Enter your password"
-          autoComplete="password"
-        />
+        <View style={styles.fields}>
+          <TextField
+            label="Email or username"
+            icon="mail-outline"
+            placeholder="Enter email or username"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            value={emailOrUsername}
+            onChangeText={(value) => {
+              setEmailOrUsername(value);
+              resetVerification();
+            }}
+          />
 
-        <TouchableOpacity
-          style={styles.forgotPasswordButton}
+          <PasswordInput
+            label="Password"
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              resetVerification();
+            }}
+            placeholder="Enter your password"
+            autoComplete="password"
+          />
+        </View>
+
+        <Pressable
+          style={styles.forgot}
           onPress={onForgotPassword}
           disabled={loading}
+          accessibilityRole="link"
         >
-          <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-        </TouchableOpacity>
+          <Text style={authStyles.link}>Forgot password?</Text>
+        </Pressable>
 
         {verificationEmail ? (
           <View style={styles.verificationBox}>
-            <Text style={styles.verificationTitle}>EMAIL NOT VERIFIED</Text>
+            <Text style={styles.verificationTitle}>Email not verified</Text>
 
-            <Text style={styles.verificationDescription}>
-              Your account is waiting for email
-              verification. Enter the OTP sent to:
+            <Text style={authStyles.subtitle}>
+              Your account is waiting for email verification. Enter the code
+              sent to:
             </Text>
 
-            <Text style={styles.verificationEmail}>{verificationEmail}</Text>
+            <Text style={[authStyles.bold, styles.verificationEmail]}>
+              {verificationEmail}
+            </Text>
 
-            <TouchableOpacity
-              style={[styles.verifyButton, loading && styles.disabled]}
+            <Button
+              label="Verify email"
               onPress={handleVerifyEmail}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#101310" />
-              ) : (
-                <Text style={styles.verifyButtonText}>VERIFY EMAIL →</Text>
-              )}
-            </TouchableOpacity>
+              loading={loading}
+              icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
+            />
           </View>
         ) : null}
 
-        <TouchableOpacity
-          style={[styles.button, loading && styles.disabled]}
+        <Button
+          label="Log in"
           onPress={handleLogin}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#101310" />
-          ) : (
-            <Text style={styles.buttonText}>SIGN IN →</Text>
-          )}
-        </TouchableOpacity>
+          loading={loading}
+          style={styles.submit}
+          icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
+        />
 
-        <Text style={styles.footer}>
+        <View style={styles.spacer} />
+
+        <Text style={authStyles.footer}>
           New to ILAQA?{' '}
-          <Text style={styles.footerLink} onPress={onGoToRegister}>
-            Create an account
+          <Text style={authStyles.footerLink} onPress={onGoToRegister}>
+            Sign up
           </Text>
         </Text>
       </ScrollView>
@@ -275,60 +275,28 @@ export default function LoginScreen({
 }
 
 const styles = StyleSheet.create({
-  ...signInStyles,
-  subtitle: {
-    color: '#999E99',
-    fontSize: 14,
-    marginTop: 15,
-    lineHeight: 21,
-  },
+  // No back button on this screen (it is the first one), so the logo sits
+  // where the board puts it: 44 dp button + 8 dp gap below the top padding.
+  logoRow: { alignItems: 'center', marginTop: 52 },
+  title: { fontSize: 44, lineHeight: 42, marginTop: 44 },
+  subtitle: { marginTop: 14 },
+  fields: { gap: 20, marginTop: 36 },
+  forgot: { alignSelf: 'flex-end', marginTop: 14, paddingVertical: 4 },
+  submit: { marginTop: 36 },
+  spacer: { flex: 1, minHeight: 24 },
   verificationBox: {
-    backgroundColor: '#1C1E1C',
-    borderColor: '#C6FF35',
-    borderWidth: 1,
-    borderRadius: 8,
+    marginTop: 24,
+    gap: 12,
     padding: 18,
-    marginBottom: 18,
+    borderRadius: radius.card,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.volt,
   },
   verificationTitle: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '900',
-    marginBottom: 9,
-  },
-  verificationDescription: {
-    color: '#A5A9A5',
-    fontSize: 13,
+    ...text.display,
+    fontSize: 20,
     lineHeight: 20,
   },
-  verificationEmail: {
-    color: '#C6FF35',
-    fontSize: 13,
-    fontWeight: '700',
-    marginTop: 10,
-    marginBottom: 18,
-  },
-  verifyButton: {
-    backgroundColor: '#C6FF35',
-    borderRadius: 7,
-    padding: 14,
-    alignItems: 'center',
-  },
-  verifyButtonText: {
-    color: '#0C0D0C',
-    fontWeight: '900',
-    fontSize: 12,
-    letterSpacing: 0.5,
-  },
-  forgotPasswordButton: {
-    alignSelf: 'flex-end',
-    marginTop: -8,
-    marginBottom: 24,
-    paddingVertical: 8,
-  },
-  forgotPasswordText: {
-    color: '#C6FF35',
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  verificationEmail: { fontSize: 15, marginBottom: 6 },
 });

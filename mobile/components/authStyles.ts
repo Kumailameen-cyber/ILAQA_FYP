@@ -1,150 +1,93 @@
-// Styles shared by the auth screens.
-// signInStyles: Login, Register, Verify Email.
-// passwordResetStyles: Forgot Password, Verify Reset Code, New Password.
+// Styles shared by the six auth screens (Login, Register, Verify Email,
+// Forgot Password, Verify Reset Code, New Password): board 05-07 and the
+// design-system board 99. Values come from theme/tokens.ts.
 
 import { StyleSheet } from 'react-native';
+import { colors, fonts, sizes, text } from '../theme/tokens';
 
-export const signInStyles = StyleSheet.create({
+export const authStyles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: 28,
-    paddingTop: 55,
-    paddingBottom: 40,
+    paddingHorizontal: sizes.screenPadding,
+    paddingTop: 16,
+    paddingBottom: 32,
   },
-  logo: {
-    color: '#C6FF35',
-    fontSize: 25,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-  heading: {
-    marginTop: 65,
-    marginBottom: 40,
-  },
-  title: {
-    color: '#FFFFFF',
-    fontSize: 44,
-    fontWeight: '900',
-    letterSpacing: -1.5,
-    lineHeight: 48,
-  },
-  accent: {
-    color: '#C6FF35',
-  },
-  label: {
-    color: '#A5A9A5',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    marginBottom: 9,
-  },
-  input: {
-    backgroundColor: '#1C1E1C',
-    color: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#303330',
-    borderRadius: 8,
-    height: 54,
-    paddingHorizontal: 16,
-    fontSize: 15,
-    marginBottom: 22,
-  },
-  button: {
-    backgroundColor: '#C6FF35',
-    height: 56,
-    borderRadius: 8,
-    alignItems: 'center',
+
+  // Top row: back chevron (44 dp touch target, drawn 10 dp into the margin).
+  backButton: {
+    width: sizes.iconButton,
+    height: sizes.iconButton,
+    marginLeft: -10,
     justifyContent: 'center',
-    marginTop: 14,
   },
-  disabled: {
-    opacity: 0.6,
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  buttonText: {
-    color: '#101310',
-    fontWeight: '900',
+  topRowSpacer: { width: sizes.iconButton },
+
+  // Headings (.disp): Archivo 900 italic, uppercase, line-height .95.
+  title: {
+    ...text.display,
+    fontSize: 40,
+    lineHeight: 38,
+  },
+  accent: { color: colors.volt },
+  subtitle: {
+    color: colors.text2,
+    fontFamily: fonts.body,
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  bold: {
+    color: colors.chalk,
+    fontFamily: fonts.bodySemi,
+  },
+
+  // Links and footers.
+  link: {
+    color: colors.volt,
+    fontFamily: fonts.bodySemi,
     fontSize: 14,
-    letterSpacing: 1,
   },
   footer: {
-    color: '#A5A9A5',
+    color: colors.chalk,
+    fontFamily: fonts.body,
+    fontSize: 15,
     textAlign: 'center',
-    marginTop: 30,
-    fontSize: 13,
   },
   footerLink: {
-    color: '#C6FF35',
-    fontWeight: '700',
-  },
-});
-
-export const passwordResetStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0C0D0C',
-  },
-  content: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 28,
-    paddingVertical: 48,
-  },
-  brand: {
-    color: '#C6FF35',
-    fontSize: 24,
-    fontWeight: '900',
-    letterSpacing: 2,
-    marginBottom: 45,
-  },
-  heading: {
-    color: '#FFFFFF',
-    fontSize: 32,
-    fontWeight: '900',
-    letterSpacing: -1,
-    marginBottom: 14,
-  },
-  description: {
-    color: '#A0A0A0',
+    color: colors.volt,
+    fontFamily: fonts.bodySemi,
     fontSize: 15,
-    lineHeight: 23,
-    marginBottom: 35,
   },
-  label: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    marginBottom: 10,
-  },
-  button: {
-    backgroundColor: '#C6FF35',
-    paddingVertical: 18,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  disabledButton: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: '#0C0D0C',
+  ghostLabel: {
+    color: colors.chalk,
+    fontFamily: fonts.bodySemi,
     fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 1,
+    textAlign: 'center',
   },
-  backButton: {
-    alignItems: 'center',
-    marginTop: 28,
-    padding: 10,
-  },
-  backText: {
-    color: '#C6FF35',
+  hint: {
+    color: colors.text2,
+    fontFamily: fonts.body,
     fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
+    lineHeight: 18,
+  },
+
+  // Round icon badge above the title (board 07).
+  badge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

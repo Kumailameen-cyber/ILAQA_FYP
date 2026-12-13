@@ -3,17 +3,21 @@
 
 import { useState } from 'react';
 import {
+  View,
   Text,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
+  Pressable,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import { MessagePopup, usePopup } from '../components/AppPopup';
-import { passwordResetStyles } from '../components/authStyles';
+import { Button, Logo, OtpInput } from '../components/ui';
+import { authStyles } from '../components/authStyles';
+import { colors, fonts, text } from '../theme/tokens';
 import { useOtpCode } from '../hooks/useOtpCode';
 import { postJson, TOO_MANY_REQUESTS_MESSAGE } from '../services/api';
 
@@ -119,146 +123,112 @@ export default function VerifyResetOtpScreen({
 
   const busy = loading || resending;
 
+  // 45 -> "0:45"
+  const countdownText = `${Math.floor(resendCountdown / 60)}:${String(
+    resendCountdown % 60
+  ).padStart(2, '0')}`;
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
+    <SafeAreaView style={authStyles.container}>
+      <StatusBar style="light" />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Text style={styles.brand}>ILAQA.</Text>
-        <Text style={styles.heading}>VERIFY YOUR CODE</Text>
-
-        <Text style={styles.description}>
-          Enter the six-digit password reset code sent to:
-        </Text>
-        <Text style={styles.email}>{email}</Text>
-
-        <Text style={styles.otpHint}>
-          If you recently requested a code for this email, your previous code
-          may still be valid for up to 60 seconds. Check your inbox before
-          requesting another code.
-        </Text>
-
-        <Text style={styles.label}>VERIFICATION CODE</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="000000"
-          placeholderTextColor="#777777"
-          keyboardType="number-pad"
-          maxLength={6}
-          value={code}
-          onChangeText={setCode}
-          editable={!busy}
-          autoFocus
-          textAlign="center"
-          textContentType="oneTimeCode"
-        />
-
-        <TouchableOpacity
-          style={[styles.button, busy && styles.disabledButton]}
-          onPress={handleVerify}
-          disabled={busy}
-          activeOpacity={0.8}
+        <ScrollView
+          contentContainerStyle={authStyles.content}
+          keyboardShouldPersistTaps="handled"
         >
-          {loading ? (
-            <ActivityIndicator color="#0C0D0C" />
-          ) : (
-            <Text style={styles.buttonText}>VERIFY CODE →</Text>
-          )}
-        </TouchableOpacity>
+          <View style={authStyles.topRow}>
+            <Pressable
+              style={authStyles.backButton}
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel="Change email"
+            >
+              <Ionicons name="chevron-back" size={24} color={colors.chalk} />
+            </Pressable>
+            <Logo iconSize={24} textSize={20} />
+            <View style={authStyles.topRowSpacer} />
+          </View>
 
-        <TouchableOpacity
-          style={[
-            styles.resendButton,
-            (busy || resendCountdown > 0) && styles.disabledButton,
-          ]}
-          onPress={handleResend}
-          disabled={busy || resendCountdown > 0}
-        >
-          <Text style={styles.resendText}>
-            {resending
-              ? 'REQUESTING CODE...'
-              : resendCountdown > 0
-                ? `RESEND CODE IN ${resendCountdown}s`
-                : 'RESEND CODE'}
+          <Text style={[authStyles.title, styles.title]}>
+            Verify{'\n'}
+            <Text style={authStyles.accent}>your code</Text>
           </Text>
-        </TouchableOpacity>
+          <Text style={[authStyles.subtitle, styles.subtitle]}>
+            Enter the six-digit password reset code sent to{' '}
+            <Text style={authStyles.bold}>{email}</Text>.
+          </Text>
+          <Text style={[authStyles.hint, styles.otpHint]}>
+            Your code is valid for 10 minutes. You can request a new one after
+            60 seconds.
+          </Text>
 
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={onBack}
-          disabled={busy}
-        >
-          <Text style={styles.backText}>← CHANGE EMAIL</Text>
-        </TouchableOpacity>
-      </ScrollView>
+          <View style={styles.codeBlock}>
+            <Text style={text.caption}>Verification code</Text>
+            <OtpInput
+              value={code}
+              onChangeText={setCode}
+              editable={!busy}
+              autoFocus
+            />
+          </View>
+
+          {resendCountdown > 0 ? (
+            <Text style={[styles.resend, styles.resendText]}>
+              Resend code in <Text style={styles.countdown}>{countdownText}</Text>
+            </Text>
+          ) : (
+            <Pressable
+              style={styles.resend}
+              onPress={handleResend}
+              disabled={busy}
+              accessibilityRole="link"
+            >
+              <Text style={authStyles.link}>
+                {resending ? 'Requesting code…' : 'Resend code'}
+              </Text>
+            </Pressable>
+          )}
+
+          <Button
+            label="Verify code"
+            onPress={handleVerify}
+            loading={loading}
+            disabled={resending}
+            style={styles.submit}
+            icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
+          />
+
+          <Pressable style={styles.ghost} onPress={onBack} disabled={busy}>
+            <Text style={authStyles.ghostLabel}>Change email</Text>
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <MessagePopup popup={popup} onClose={closePopup} />
-    </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  ...passwordResetStyles,
-  heading: {
-    color: '#FFFFFF',
-    fontSize: 30,
-    fontWeight: '900',
-    marginBottom: 14,
-  },
-  description: {
-    color: '#A0A0A0',
-    fontSize: 15,
-    lineHeight: 23,
-  },
-  email: {
-    color: '#C6FF35',
-    fontSize: 15,
-    fontWeight: '700',
-    marginTop: 8,
-    marginBottom: 35,
-  },
-  otpHint: {
-    color: '#A0A0A0',
-    fontSize: 12,
-    lineHeight: 19,
-    marginTop: -18,
-    marginBottom: 24,
-  },
-  input: {
-    backgroundColor: '#1B1D1B',
-    borderColor: '#333633',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 16,
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: 10,
-    marginBottom: 20,
-  },
-  resendButton: {
-    alignItems: 'center',
-    marginTop: 28,
-    padding: 10,
-  },
+  flex: { flex: 1 },
+  title: { marginTop: 22 },
+  subtitle: { marginTop: 14 },
+  ghost: { alignItems: 'center', justifyContent: 'center', height: 56, marginTop: 8 },
+  otpHint: { marginTop: 10 },
+  codeBlock: { gap: 10, marginTop: 28 },
+  resend: { alignSelf: 'flex-start', marginTop: 18, paddingVertical: 2 },
   resendText: {
-    color: '#C6FF35',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
+    color: colors.text2,
+    fontFamily: fonts.body,
+    fontSize: 14,
   },
-  backButton: {
-    alignItems: 'center',
-    marginTop: 14,
-    padding: 10,
+  countdown: {
+    color: colors.chalk,
+    fontFamily: fonts.number,
+    fontVariant: ['tabular-nums'],
   },
-  backText: {
-    color: '#A0A0A0',
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  submit: { marginTop: 32 },
 });
