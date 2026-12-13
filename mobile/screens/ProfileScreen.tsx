@@ -8,7 +8,6 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   TouchableOpacity,
   Switch,
 } from 'react-native';
@@ -16,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import EditableProfileField from '../components/EditableProfileField';
 import ProfilePhoto from '../components/ProfilePhoto';
+import LoadingScreen from '../components/LoadingScreen';
 import DeleteAccount from '../components/DeleteAccount';
 import { MessagePopup, usePopup } from '../components/AppPopup';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
@@ -133,11 +133,7 @@ export default function ProfileScreen({
   };
 
   if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#C6FF35" />
-      </View>
-    );
+    return <LoadingScreen message="Loading profile…" />;
   }
 
   if (error || !profile) {

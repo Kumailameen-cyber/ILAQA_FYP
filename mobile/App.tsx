@@ -3,13 +3,9 @@
 
 import './services/backgroundLocationTask';
 import { useEffect, useState } from 'react';
-import {
-  View,
-  ActivityIndicator,
-  StyleSheet,
-  Alert,
-  Text,
-} from 'react-native';
+import { View, StyleSheet, Alert, Text } from 'react-native';
+import { useFonts } from 'expo-font';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import RegisterScreen from './screens/RegisterScreen';
 import LoginScreen from './screens/LoginScreen';
@@ -21,6 +17,8 @@ import NewPasswordScreen from './screens/NewPasswordScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import RanksScreen from './screens/RanksScreen';
 import BottomTabBar, { MainTab } from './components/BottomTabBar';
+import LoadingScreen from './components/LoadingScreen';
+import { colors, fonts } from './theme/tokens';
 import {
   Runner,
   clearTokens,
@@ -37,7 +35,29 @@ type Screen =
   | 'verifyResetOtp'
   | 'newPassword';
 
+// The provider lets the tab bar read the bottom inset (Android navigation bar).
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
+  // Archivo + Inter from assets/fonts. If loading fails (fontError) the app
+  // carries on with the system font instead of a blank screen.
+  const [fontsLoaded, fontError] = useFonts({
+    [fonts.display]: require('./assets/fonts/Archivo-BlackItalic.ttf'),
+    [fonts.wordmark]: require('./assets/fonts/Archivo-Black.ttf'),
+    [fonts.number]: require('./assets/fonts/Archivo-ExtraBold.ttf'),
+    [fonts.body]: require('./assets/fonts/Inter-400Regular.ttf'),
+    [fonts.bodyMedium]: require('./assets/fonts/Inter-500Medium.ttf'),
+    [fonts.bodySemi]: require('./assets/fonts/Inter-600SemiBold.ttf'),
+    [fonts.bodyBold]: require('./assets/fonts/Inter-700Bold.ttf'),
+  });
+  const fontsReady = fontsLoaded || !!fontError;
+
   const [screen, setScreen] = useState<Screen>('login');
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [runner, setRunner] = useState<Runner | null>(null);
@@ -109,12 +129,8 @@ export default function App() {
     setResetToken('');
   };
 
-  if (checkingSession) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#C6FF35" />
-      </View>
-    );
+  if (checkingSession || !fontsReady) {
+    return <LoadingScreen />;
   }
 
   if (screen === 'home' && runner) {
@@ -250,15 +266,9 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: '#0C0D0C',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   mainContainer: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
   },
   screenContainer: {
     flex: 1,

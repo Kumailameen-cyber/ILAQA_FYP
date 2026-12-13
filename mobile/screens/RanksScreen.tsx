@@ -8,12 +8,12 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import LoadingScreen from '../components/LoadingScreen';
 import { authFetch, errorMessage } from '../services/api';
 import {
   Leaderboard,
@@ -84,11 +84,7 @@ export default function RanksScreen() {
   };
 
   if (loading && !board) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#C6FF35" />
-      </View>
-    );
+    return <LoadingScreen message="Loading ranks…" />;
   }
 
   if (error && !board) {
