@@ -1,19 +1,23 @@
-// Delete account: the button, the password prompt, the final confirmation,
-// and the DELETE request.
+// Delete account (board 19): the button, the password bottom sheet, the final
+// confirmation, and the DELETE request.
 
 import { useState } from 'react';
 import {
-  View,
-  Text,
+  KeyboardAvoidingView,
   Modal,
-  TouchableOpacity,
-  ActivityIndicator,
+  Platform,
+  Pressable,
   StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppPopup, { PopupMessage } from './AppPopup';
 import PasswordInput from './PasswordInput';
+import { Button } from './ui';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
+import { colors, fonts, radius, text } from '../theme/tokens';
 
 type DeleteAccountProps = {
   onAccountDeleted: () => Promise<void>;
@@ -24,6 +28,7 @@ export default function DeleteAccount({
   onAccountDeleted,
   showNotice,
 }: DeleteAccountProps) {
+  const insets = useSafeAreaInsets();
   const [modalVisible, setModalVisible] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [password, setPassword] = useState('');
@@ -72,13 +77,13 @@ export default function DeleteAccount({
 
   return (
     <>
-      <TouchableOpacity
-        style={styles.deleteAccountButton}
+      <Button
+        label="DELETE ACCOUNT"
+        variant="danger"
         onPress={() => setModalVisible(true)}
-      >
-        <Ionicons name="trash-outline" size={20} color="#FF7777" />
-        <Text style={styles.deleteAccountButtonText}>DELETE ACCOUNT</Text>
-      </TouchableOpacity>
+        icon={<Ionicons name="trash-outline" size={20} color={colors.danger} />}
+        style={styles.deleteAccountButton}
+      />
 
       {/* Ask for the password */}
       <Modal
@@ -89,46 +94,65 @@ export default function DeleteAccount({
           if (!deleting) closeModal();
         }}
       >
-        <View style={styles.deleteOverlay}>
-          <View style={styles.deleteCard}>
-            <View style={styles.deleteHeader}>
-              <Text style={styles.deleteTitle}>DELETE ACCOUNT</Text>
+        <KeyboardAvoidingView
+          style={styles.overlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          {/* Tap the scrim to dismiss (not while deleting). */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!deleting) closeModal();
+            }}
+            accessibilityLabel="Close"
+          />
 
-              <TouchableOpacity disabled={deleting} onPress={closeModal}>
-                <Ionicons name="close" size={26} color="#FFFFFF" />
-              </TouchableOpacity>
+          <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
+            <View style={styles.grab} />
+
+            <View style={styles.iconBadge}>
+              <Ionicons name="trash-outline" size={26} color={colors.danger} />
             </View>
 
-            <Text style={styles.deleteWarning}>
-              This action is permanent. Your account and associated
-              data will be deleted and cannot be recovered.
+            <Text style={styles.title}>DELETE ACCOUNT</Text>
+
+            <Text style={styles.warning}>This action is permanent.</Text>
+            <Text style={styles.detail}>
+              Your account and associated data will be deleted and cannot be
+              recovered.
             </Text>
 
-            <Text style={styles.deleteLabel}>
-              ENTER YOUR PASSWORD TO CONFIRM
-            </Text>
+            <Text style={styles.label}>ENTER YOUR PASSWORD TO CONFIRM</Text>
 
-            <PasswordInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Current password"
-              autoComplete="current-password"
-              editable={!deleting}
-            />
+            <View style={styles.field}>
+              <PasswordInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Current password"
+                autoComplete="current-password"
+                editable={!deleting}
+              />
+            </View>
 
-            <TouchableOpacity
-              style={[styles.confirmDeleteButton, !canDelete && styles.disabled]}
+            <Button
+              label="DELETE PERMANENTLY"
+              variant="danger"
               onPress={() => setConfirmVisible(true)}
               disabled={!canDelete}
+              loading={deleting}
+            />
+
+            <Pressable
+              style={styles.cancel}
+              onPress={closeModal}
+              disabled={deleting}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
             >
-              {deleting ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.confirmDeleteText}>DELETE PERMANENTLY</Text>
-              )}
-            </TouchableOpacity>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <AppPopup
@@ -138,6 +162,7 @@ export default function DeleteAccount({
         message="This action is permanent. Your account and associated data cannot be recovered."
         confirmText="DELETE"
         cancelText="CANCEL"
+        destructive
         loading={deleting}
         onClose={() => setConfirmVisible(false)}
         onConfirm={() => {
@@ -152,71 +177,71 @@ export default function DeleteAccount({
 const styles = StyleSheet.create({
   deleteAccountButton: {
     marginTop: 28,
-    borderWidth: 1,
-    borderColor: '#FF7777',
-    borderRadius: 12,
-    paddingVertical: 16,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 10,
   },
-  deleteAccountButtonText: {
-    color: '#FF7777',
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  deleteOverlay: {
+  overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.85)',
-    justifyContent: 'center',
-    padding: 24,
+    backgroundColor: colors.scrim,
+    justifyContent: 'flex-end',
   },
-  deleteCard: {
-    backgroundColor: '#1C1E1C',
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#303330',
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingTop: 28,
+    paddingHorizontal: 20,
   },
-  deleteHeader: {
-    flexDirection: 'row',
+  grab: {
+    position: 'absolute',
+    top: 10,
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.grab,
+  },
+  // Danger colour at about 15% (hex alpha suffix), so no literal colour.
+  iconBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: `${colors.danger}26`,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 20,
+    justifyContent: 'center',
   },
-  deleteTitle: {
-    color: '#FF7777',
-    fontSize: 19,
-    fontWeight: '800',
-    letterSpacing: 1,
+  title: {
+    ...text.display,
+    fontSize: 32,
+    lineHeight: 36,
+    marginTop: 16,
   },
-  deleteWarning: {
-    color: '#CCCCCC',
-    fontSize: 14,
+  warning: {
+    fontFamily: fonts.bodySemi,
+    fontSize: 16,
     lineHeight: 22,
-    marginBottom: 24,
+    color: colors.danger,
+    marginTop: 10,
   },
-  deleteLabel: {
-    color: '#999E99',
-    fontSize: 12,
-    fontWeight: '800',
+  detail: {
+    ...text.body,
+    color: colors.text2,
+    lineHeight: 22,
+    marginTop: 4,
+    marginBottom: 22,
+  },
+  label: {
+    ...text.caption,
     marginBottom: 10,
   },
-  confirmDeleteButton: {
-    backgroundColor: '#B42323',
-    borderRadius: 12,
-    paddingVertical: 16,
+  field: {
+    marginBottom: 22,
+  },
+  cancel: {
     alignItems: 'center',
+    paddingVertical: 18,
   },
-  confirmDeleteText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  disabled: {
-    opacity: 0.5,
+  cancelText: {
+    fontFamily: fonts.bodySemi,
+    fontSize: 16,
+    color: colors.chalk,
   },
 });

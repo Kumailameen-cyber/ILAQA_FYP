@@ -9,6 +9,8 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, fonts, sizes } from '../theme/tokens';
 
 export type MainTab = 'home' | 'ranks' | 'races' | 'profile';
 
@@ -21,31 +23,26 @@ const tabs: {
   key: MainTab;
   label: string;
   icon: ComponentProps<typeof Ionicons>['name'];
-  activeIcon: ComponentProps<typeof Ionicons>['name'];
 }[] = [
   {
     key: 'home',
     label: 'HOME',
     icon: 'map-outline',
-    activeIcon: 'map',
   },
   {
     key: 'ranks',
     label: 'RANKS',
     icon: 'stats-chart-outline',
-    activeIcon: 'stats-chart',
   },
   {
     key: 'races',
     label: 'RACES',
     icon: 'flag-outline',
-    activeIcon: 'flag',
   },
   {
     key: 'profile',
     label: 'PROFILE',
     icon: 'person-outline',
-    activeIcon: 'person',
   },
 ];
 
@@ -53,8 +50,17 @@ export default function BottomTabBar({
   activeTab,
   onTabChange,
 }: BottomTabBarProps) {
+  // 16 dp below the icons, or the system inset if that is bigger.
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, 16);
+
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        { height: sizes.tabBarHeight - 16 + bottom, paddingBottom: bottom },
+      ]}
+    >
       {tabs.map((tab) => {
         const active = activeTab === tab.key;
 
@@ -69,9 +75,9 @@ export default function BottomTabBar({
             accessibilityLabel={tab.label}
           >
             <Ionicons
-              name={active ? tab.activeIcon : tab.icon}
+              name={tab.icon}
               size={24}
-              color={active ? '#C6FF35' : '#777D77'}
+              color={active ? colors.volt : colors.text2}
             />
 
             <Text
@@ -90,29 +96,29 @@ export default function BottomTabBar({
 }
 
 const styles = StyleSheet.create({
+  // Board .tabbar: 78 high, surface, 1 px top border, items centred.
   container: {
     flexDirection: 'row',
-    backgroundColor: '#121512',
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#292D29',
-    paddingTop: 13,
-    paddingBottom: 10,
-    paddingHorizontal: 12,
+    borderTopColor: colors.borderSubtle,
+    paddingTop: 8,
+    paddingHorizontal: 6,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     minHeight: 48,
   },
   label: {
-    color: '#777D77',
+    color: colors.text2,
+    fontFamily: fonts.bodySemi,
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: 0.6, // .06em
   },
   activeLabel: {
-    color: '#C6FF35',
+    color: colors.volt,
   },
 });

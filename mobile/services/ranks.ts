@@ -23,12 +23,33 @@ export type LeaderboardEntry = {
   value: number;
   isMine: boolean;
   colorHex: string;
+  // Only for a public profile (or me); null/missing for "Anonymous profile".
+  runnerId?: string | null;
+};
+
+// GET /api/runners/{runnerId}/stats: another runner's public numbers.
+export type RunnerStats = {
+  name: string;
+  colorHex: string;
+  profilePictureUrl: string | null;
+  territoryCount: number;
+  totalAreaSquareMeters: number;
+  shieldedCount: number;
+  vulnerableCount: number;
+  completedRuns: number;
+  totalDistanceMeters: number;
+  totalActiveSeconds: number;
+  areaRank: number | null;
+  distanceRank: number | null;
+  territoryRank: number | null;
 };
 
 export type Leaderboard = {
   metric: RankMetric;
   entries: LeaderboardEntry[];
   me: LeaderboardEntry | null;
+  // The neighbourhood the server filtered by; an older backend omits it.
+  area?: string | null;
 };
 
 // 1234.6 -> "1,235"
@@ -61,4 +82,9 @@ export function formatActiveTime(seconds: number): string {
 
 export function formatRank(rank: number | null | undefined): string {
   return rank == null || !isShowable(rank) ? '—' : `#${rank}`;
+}
+
+// 12345 -> "12.35 km" (always km, for the big Profile tile).
+export function formatKm(meters: number): string {
+  return isShowable(meters) ? `${(meters / 1000).toFixed(2)} km` : '—';
 }

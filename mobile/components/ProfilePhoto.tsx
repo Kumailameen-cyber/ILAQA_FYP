@@ -14,17 +14,24 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AppPopup, { PopupMessage } from './AppPopup';
+import RunnerAvatar from './RunnerAvatar';
+import { Button } from './ui';
+import { colors, fonts, radius, text } from '../theme/tokens';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+const AVATAR_SIZE = 96;
 
 type ProfilePhotoProps = {
+  // Display name, for the initials shown when there is no photo.
+  name: string;
   pictureUrl: string | null;
   onPictureChanged: (pictureUrl: string | null) => void;
   showNotice: (type: PopupMessage['type'], title: string, message: string) => void;
 };
 
 export default function ProfilePhoto({
+  name,
   pictureUrl,
   onPictureChanged,
   showNotice,
@@ -147,17 +154,16 @@ export default function ProfilePhoto({
         disabled={uploadingPicture}
         accessibilityLabel="Change profile picture"
       >
-        {uploadingPicture ? (
-          <ActivityIndicator size="large" color="#C6FF35" />
-        ) : pictureUrl ? (
-          <Image source={{ uri: pictureUrl }} style={styles.profileImage} />
-        ) : (
-          <Ionicons name="person" size={40} color="#C6FF35" />
-        )}
+        {/* My photo (or initials) with the crown, in the Ranks badge style. */}
+        <RunnerAvatar name={name} isMine pictureUrl={pictureUrl} size={AVATAR_SIZE} crown />
 
-        {!uploadingPicture && (
+        {uploadingPicture ? (
+          <View style={styles.uploading}>
+            <ActivityIndicator size="large" color={colors.volt} />
+          </View>
+        ) : (
           <View style={styles.cameraBadge}>
-            <Ionicons name="camera" size={15} color="#0C0D0C" />
+            <Ionicons name="camera" size={15} color={colors.onVolt} />
           </View>
         )}
       </TouchableOpacity>
@@ -174,7 +180,7 @@ export default function ProfilePhoto({
             style={styles.closePhotoButton}
             onPress={() => setViewingPhoto(false)}
           >
-            <Ionicons name="close" size={28} color="#FFFFFF" />
+            <Ionicons name="close" size={28} color={colors.chalk} />
           </TouchableOpacity>
 
           {pictureUrl && (
@@ -211,25 +217,20 @@ export default function ProfilePhoto({
               />
             )}
 
-            <TouchableOpacity
-              style={styles.uploadPhotoButton}
+            <Button
+              label="UPLOAD PHOTO"
               onPress={uploadPhoto}
-              disabled={uploadingPicture}
-            >
-              {uploadingPicture ? (
-                <ActivityIndicator color="#0C0D0C" />
-              ) : (
-                <Text style={styles.uploadPhotoText}>UPLOAD PHOTO</Text>
-              )}
-            </TouchableOpacity>
+              loading={uploadingPicture}
+              style={styles.previewButton}
+            />
 
-            <TouchableOpacity
-              style={styles.cancelPhotoButton}
+            <Button
+              label="CANCEL"
+              variant="secondary"
               onPress={() => setSelectedPhoto(null)}
               disabled={uploadingPicture}
-            >
-              <Text style={styles.cancelPhotoText}>CANCEL</Text>
-            </TouchableOpacity>
+              style={styles.previewButton}
+            />
           </View>
         </View>
       </Modal>
@@ -250,7 +251,7 @@ export default function ProfilePhoto({
                 onPress={() => setMenuVisible(false)}
                 accessibilityLabel="Close menu"
               >
-                <Ionicons name="close" size={26} color="#FFFFFF" />
+                <Ionicons name="close" size={26} color={colors.chalk} />
               </TouchableOpacity>
             </View>
 
@@ -262,7 +263,7 @@ export default function ProfilePhoto({
                   setViewingPhoto(true);
                 }}
               >
-                <Ionicons name="eye-outline" size={22} color="#C6FF35" />
+                <Ionicons name="eye-outline" size={22} color={colors.volt} />
                 <Text style={styles.menuOptionText}>View Photo</Text>
               </TouchableOpacity>
             )}
@@ -274,7 +275,7 @@ export default function ProfilePhoto({
                 pickPhoto();
               }}
             >
-              <Ionicons name="image-outline" size={22} color="#C6FF35" />
+              <Ionicons name="image-outline" size={22} color={colors.volt} />
               <Text style={styles.menuOptionText}>
                 {pictureUrl ? 'Change Photo' : 'Upload Photo'}
               </Text>
@@ -288,7 +289,7 @@ export default function ProfilePhoto({
                   setConfirmRemoveVisible(true);
                 }}
               >
-                <Ionicons name="trash-outline" size={22} color="#FF7777" />
+                <Ionicons name="trash-outline" size={22} color={colors.danger} />
                 <Text style={[styles.menuOptionText, styles.removeText]}>
                   Remove Photo
                 </Text>
@@ -317,20 +318,19 @@ export default function ProfilePhoto({
 }
 
 const styles = StyleSheet.create({
+  // The top margin leaves room for the crown above the avatar.
   avatar: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: '#303830',
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    marginTop: Math.round(AVATAR_SIZE * 0.45),
     marginBottom: 15,
-    position: 'relative',
   },
-  profileImage: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+  uploading: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: AVATAR_SIZE / 2,
+    backgroundColor: colors.scrim,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cameraBadge: {
     position: 'absolute',
@@ -339,15 +339,15 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#C6FF35',
+    backgroundColor: colors.volt,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#1C1E1C',
+    borderColor: colors.surface,
   },
   photoViewer: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -363,29 +363,29 @@ const styles = StyleSheet.create({
   },
   previewOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.85)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   previewCard: {
     width: '100%',
-    backgroundColor: '#1A1C1A',
-    borderRadius: 20,
+    backgroundColor: colors.raised,
+    borderRadius: radius.popup,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#333833',
+    borderColor: colors.borderSubtle,
   },
   previewTitle: {
-    color: '#C6FF35',
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: 1,
+    ...text.display,
+    fontSize: 22,
+    lineHeight: 26,
     marginBottom: 8,
   },
   previewSubtitle: {
-    color: '#AAAAAA',
+    ...text.body,
+    color: colors.text2,
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 24,
@@ -395,56 +395,36 @@ const styles = StyleSheet.create({
     height: 220,
     borderRadius: 110,
     borderWidth: 3,
-    borderColor: '#C6FF35',
+    borderColor: colors.volt,
     marginBottom: 28,
   },
-  uploadPhotoButton: {
-    backgroundColor: '#C6FF35',
+  previewButton: {
     width: '100%',
-    paddingVertical: 15,
-    borderRadius: 12,
-    alignItems: 'center',
     marginBottom: 12,
-  },
-  uploadPhotoText: {
-    color: '#0C0D0C',
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  cancelPhotoButton: {
-    width: '100%',
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  cancelPhotoText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
   },
   menuOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     padding: 24,
   },
   menuCard: {
-    backgroundColor: '#1C1E1C',
-    borderRadius: 20,
+    backgroundColor: colors.raised,
+    borderRadius: radius.popup,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#303330',
+    borderColor: colors.borderSubtle,
   },
   menuHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginBottom: 12,
   },
   menuTitle: {
-    color: '#C6FF35',
-    fontSize: 19,
-    fontWeight: '800',
-    letterSpacing: 1,
+    ...text.display,
+    fontSize: 22,
+    lineHeight: 26,
   },
   menuOption: {
     flexDirection: 'row',
@@ -452,14 +432,14 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingVertical: 17,
     borderBottomWidth: 1,
-    borderBottomColor: '#303330',
+    borderBottomColor: colors.borderSubtle,
   },
   menuOptionText: {
-    color: '#FFFFFF',
+    fontFamily: fonts.bodySemi,
     fontSize: 16,
-    fontWeight: '600',
+    color: colors.chalk,
   },
   removeText: {
-    color: '#FF7777',
+    color: colors.danger,
   },
 });

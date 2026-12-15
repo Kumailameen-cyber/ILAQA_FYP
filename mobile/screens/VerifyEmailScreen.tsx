@@ -2,19 +2,14 @@
 // it, or register again when the 24-hour registration has expired.
 
 import { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-} from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import { MessagePopup, usePopup } from '../components/AppPopup';
-import { signInStyles } from '../components/authStyles';
+import { Button, OtpInput } from '../components/ui';
+import { authStyles } from '../components/authStyles';
+import { colors, fonts, text } from '../theme/tokens';
 import { useOtpCode } from '../hooks/useOtpCode';
 import { postJson, TOO_MANY_REQUESTS_MESSAGE } from '../services/api';
 
@@ -130,99 +125,115 @@ export default function VerifyEmailScreen({
 
   const resendDisabled = loading || resending || resendCountdown > 0;
 
+  // 45 -> "0:45"
+  const countdownText = `${Math.floor(resendCountdown / 60)}:${String(
+    resendCountdown % 60
+  ).padStart(2, '0')}`;
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={authStyles.container}>
       <StatusBar style="light" />
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={authStyles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.logo}>ILAQA®</Text>
+        <Pressable
+          style={authStyles.backButton}
+          onPress={onBackToLogin}
+          accessibilityRole="button"
+          accessibilityLabel="Back to log in"
+        >
+          <Ionicons name="chevron-back" size={24} color={colors.chalk} />
+        </Pressable>
 
         {registrationExpired ? (
-          <View style={styles.expiredContainer}>
-            <Text style={styles.expiredIcon}>⌛</Text>
-
-            <Text style={styles.expiredTitle}>
-              REGISTRATION{'\n'}
-              <Text style={styles.accent}>EXPIRED.</Text>
-            </Text>
-
-            <Text style={styles.expiredDescription}>
-              Your 24-hour email verification period has ended.
-              Please register again to create your ILAQA account.
-            </Text>
-
-            <TouchableOpacity style={styles.button} onPress={onRegisterAgain}>
-              <Text style={styles.buttonText}>REGISTER AGAIN →</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={onBackToLogin}>
-              <Text style={styles.backText}>← Back to Sign In</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
           <>
-            <View style={styles.heading}>
-              <Text style={styles.title}>VERIFY YOUR</Text>
-              <Text style={[styles.title, styles.accent]}>EMAIL.</Text>
-
-              <Text style={styles.subtitle}>
-                Enter the six-digit verification code sent to:
-              </Text>
-
-              <Text style={styles.email}>{email}</Text>
+            <View style={[authStyles.badge, styles.badge]}>
+              <Ionicons name="hourglass-outline" size={30} color={colors.volt} />
             </View>
 
-            <Text style={styles.label}>VERIFICATION CODE</Text>
+            <Text style={[authStyles.title, styles.title]}>
+              Registration{'\n'}
+              <Text style={authStyles.accent}>expired.</Text>
+            </Text>
 
-            <TextInput
-              style={styles.input}
-              placeholder="000000"
-              placeholderTextColor="#777"
-              keyboardType="number-pad"
-              maxLength={6}
-              autoCorrect={false}
-              value={code}
-              onChangeText={(value) => {
-                setCode(value);
-                closePopup();
-              }}
-              textContentType="oneTimeCode"
+            <Text style={[authStyles.subtitle, styles.subtitle]}>
+              Your 24-hour email verification period has ended. Please register
+              again to create your ILAQA account.
+            </Text>
+
+            <Button
+              label="Register again"
+              onPress={onRegisterAgain}
+              style={styles.submit}
+              icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
             />
 
-            <Text style={styles.hint}>Your code expires after 60 seconds.</Text>
+            <Pressable style={styles.ghost} onPress={onBackToLogin}>
+              <Text style={authStyles.ghostLabel}>Back to log in</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <View style={[authStyles.badge, styles.badge]}>
+              <Ionicons name="mail-outline" size={30} color={colors.volt} />
+            </View>
 
-            <TouchableOpacity
-              style={[styles.button, loading && styles.disabled]}
-              onPress={handleVerify}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#101310" />
-              ) : (
-                <Text style={styles.buttonText}>VERIFY EMAIL →</Text>
-              )}
-            </TouchableOpacity>
+            <Text style={[authStyles.title, styles.title]}>
+              Check your{'\n'}email
+            </Text>
 
-            <TouchableOpacity
-              style={[styles.resendButton, resendDisabled && styles.disabled]}
-              onPress={handleResend}
-              disabled={resendDisabled}
-            >
-              <Text style={styles.resendText}>
-                {resending
-                  ? 'SENDING...'
-                  : resendCountdown > 0
-                    ? `RESEND CODE IN ${resendCountdown}s`
-                    : "DIDN'T RECEIVE THE CODE? RESEND"}
+            <Text style={[authStyles.subtitle, styles.subtitle]}>
+              We sent a 6-digit code to{' '}
+              <Text style={authStyles.bold}>{email}</Text>.
+            </Text>
+
+            <View style={styles.codeBlock}>
+              <Text style={text.caption}>Verification code</Text>
+              <OtpInput
+                value={code}
+                onChangeText={(value) => {
+                  setCode(value);
+                  closePopup();
+                }}
+                editable={!loading}
+              />
+            </View>
+
+            {resendCountdown > 0 ? (
+              <Text style={[styles.resend, styles.resendText]}>
+                Resend code in <Text style={styles.countdown}>{countdownText}</Text>
               </Text>
-            </TouchableOpacity>
+            ) : (
+              <Pressable
+                style={styles.resend}
+                onPress={handleResend}
+                disabled={resendDisabled}
+                accessibilityRole="link"
+              >
+                <Text style={authStyles.link}>
+                  {resending ? 'Sending…' : "Didn't get it? Resend code"}
+                </Text>
+              </Pressable>
+            )}
 
-            <TouchableOpacity onPress={onBackToLogin}>
-              <Text style={styles.backText}>← Back to Sign In</Text>
-            </TouchableOpacity>
+            <Text style={[authStyles.hint, styles.expiry]}>
+              Your code is valid for 10 minutes. You can request a new one
+              after 60 seconds.
+            </Text>
+
+            <Button
+              label="Verify"
+              onPress={handleVerify}
+              loading={loading}
+              style={styles.submit}
+              icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
+            />
+
+            <Pressable style={styles.ghost} onPress={onBackToLogin}>
+              <Text style={authStyles.ghostLabel}>Back to log in</Text>
+            </Pressable>
           </>
         )}
       </ScrollView>
@@ -233,93 +244,22 @@ export default function VerifyEmailScreen({
 }
 
 const styles = StyleSheet.create({
-  ...signInStyles,
-  heading: {
-    marginTop: 65,
-    marginBottom: 35,
-  },
-  title: {
-    color: '#FFFFFF',
-    fontSize: 39,
-    fontWeight: '900',
-    letterSpacing: -1.5,
-    lineHeight: 46,
-  },
-  subtitle: {
-    color: '#999E99',
-    fontSize: 14,
-    marginTop: 18,
-    lineHeight: 22,
-  },
-  email: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    marginTop: 8,
-  },
-  input: {
-    backgroundColor: '#1C1E1C',
-    color: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#C6FF35',
-    borderRadius: 8,
-    height: 64,
-    paddingHorizontal: 16,
-    fontSize: 27,
-    fontWeight: '700',
-    letterSpacing: 9,
-    textAlign: 'center',
-  },
-  hint: {
-    color: '#999E99',
-    fontSize: 12,
-    marginTop: 12,
-  },
-  button: {
-    backgroundColor: '#C6FF35',
-    height: 56,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 30,
-  },
-  resendButton: {
-    marginTop: 30,
-    alignItems: 'center',
-  },
+  badge: { marginTop: 28 },
+  title: { marginTop: 24, lineHeight: 38 },
+  subtitle: { marginTop: 14 },
+  codeBlock: { gap: 10, marginTop: 32 },
+  resend: { alignSelf: 'flex-start', marginTop: 18, paddingVertical: 2 },
   resendText: {
-    color: '#C6FF35',
-    fontWeight: '800',
-    fontSize: 12,
-    letterSpacing: 0.5,
-  },
-  backText: {
-    color: '#999E99',
-    textAlign: 'center',
-    marginTop: 35,
-    fontSize: 13,
-  },
-  expiredContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingTop: 100,
-  },
-  expiredIcon: {
-    fontSize: 42,
-    marginBottom: 24,
-  },
-  expiredTitle: {
-    color: '#FFFFFF',
-    fontSize: 39,
-    fontWeight: '900',
-    letterSpacing: -1.5,
-    lineHeight: 46,
-  },
-  expiredDescription: {
-    color: '#999E99',
+    color: colors.text2,
+    fontFamily: fonts.body,
     fontSize: 14,
-    lineHeight: 23,
-    marginTop: 22,
-    marginBottom: 18,
   },
+  countdown: {
+    color: colors.chalk,
+    fontFamily: fonts.number,
+    fontVariant: ['tabular-nums'],
+  },
+  expiry: { marginTop: 6 },
+  submit: { marginTop: 32 },
+  ghost: { alignItems: 'center', justifyContent: 'center', height: 56, marginTop: 8 },
 });

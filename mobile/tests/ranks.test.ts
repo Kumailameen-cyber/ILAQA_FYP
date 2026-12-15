@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatRankValue, formatActiveTime, formatRank } from '../services/ranks.ts';
+import { formatRankValue, formatActiveTime, formatRank, formatKm } from '../services/ranks.ts';
 
 test('area under 1 km² is shown in m² with thousands commas', () => {
   assert.equal(formatRankValue('area', 0), '0 m²');
@@ -51,4 +51,11 @@ test('a rank that is not finite or is negative shows a dash', () => {
   assert.equal(formatRank(NaN), '—');
   assert.equal(formatRank(Infinity), '—');
   assert.equal(formatRank(-2), '—');
+});
+
+test('distance is always written in km with two decimals', () => {
+  assert.equal(formatKm(0), '0.00 km');
+  assert.equal(formatKm(12345), '12.35 km');
+  assert.equal(formatKm(NaN), '—');
+  assert.equal(formatKm(-1), '—');
 });

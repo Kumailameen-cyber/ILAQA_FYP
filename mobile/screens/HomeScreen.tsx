@@ -1,119 +1,140 @@
-// Home tab: the run-tracking screen. Puts together the header (logout), the
-// map (RunMap) and the run controls (RunPanel). The run logic lives in
-// hooks/useRunTracking and the map territories in hooks/useMapTerritories.
+// Home tab: the run-tracking screen (board 09/11/12). The map (RunMap) fills
+// the screen; the header (GPS pill, logout) and the run panel (RunPanel)
+// float on top of it. Their measured heights are given to the map as padding
+// so the blue dot and the Google logo stay clear of them. The run logic
+// lives in hooks/useRunTracking and the map territories in
+// hooks/useMapTerritories.
 
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useMemo, useState } from 'react';
+import { View, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons } from '@expo/vector-icons';
 
 import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
+import { Pill } from '../components/ui';
 import { useMapTerritories } from '../hooks/useMapTerritories';
+import { useMyPicture } from '../hooks/useMyPicture';
 import { useNewLand } from '../hooks/useNewLand';
-import { useRunTracking } from '../hooks/useRunTracking';
+import { RunStatus, useRunTracking } from '../hooks/useRunTracking';
+import { summarizeOwnLand } from '../services/runStats';
+import { colors } from '../theme/tokens';
 
 type HomeScreenProps = {
   runnerId: string;
   displayName: string;
-  onLogout: () => void;
 };
 
-export default function HomeScreen({
-  runnerId,
-  displayName,
-  onLogout,
-}: HomeScreenProps) {
+// The pill shows the real state only (no accuracy value is available).
+function gpsPill(runStatus: RunStatus, hasLocation: boolean) {
+  if (runStatus === 'running') {
+    return { label: 'Run in progress', dotColor: colors.success };
+  }
+  if (runStatus === 'paused') {
+    return { label: 'Run paused', dotColor: colors.warning };
+  }
+  return hasLocation
+    ? { label: 'GPS ready', dotColor: colors.success }
+    : { label: 'GPS unavailable', dotColor: colors.text3 };
+}
+
+export default function HomeScreen({ runnerId }: HomeScreenProps) {
   const { savedTerritories, loaded, refreshTerritories } =
     useMapTerritories(runnerId);
   const newLand = useNewLand(savedTerritories, loaded);
-  const run = useRunTracking({ runnerId, refreshTerritories, onLogout });
+  // My own land shows my profile picture on its badge; rivals are unchanged.
+  const myPicture = useMyPicture(runnerId);
+  const mapTerritories = useMemo(
+    () =>
+      myPicture
+        ? savedTerritories.map((territory) =>
+            territory.isMine ? { ...territory, ownerPictureUrl: myPicture } : territory
+          )
+        : savedTerritories,
+    [savedTerritories, myPicture]
+  );
+  const run = useRunTracking({ runnerId, refreshTerritories });
+
+  // Measured heights of the floating header and panel.
+  const insets = useSafeAreaInsets();
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [panelHeight, setPanelHeight] = useState(0);
+
+  const pill = gpsPill(run.runStatus, run.location !== null);
+  const ownLand = summarizeOwnLand(savedTerritories);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <StatusBar style="light" />
-
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.logo}>ILAQA® </Text>
-          <Text style={styles.greeting}>
-            WELCOME, {displayName.toUpperCase()}
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.logoutIconButton}
-          onPress={run.confirmLogout}
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-        >
-          <Ionicons name="log-out-outline" size={24} color="#C6FF35" />
-        </TouchableOpacity>
-      </View>
 
       <RunMap
         mapRef={run.mapRef}
         location={run.location}
         routeSegments={run.routeSegments}
-        territories={savedTerritories}
+        territories={mapTerritories}
         loading={run.loading}
         onRecenter={run.recenterMap}
         highlightIds={newLand.highlightIds}
         claimMessage={newLand.message}
+        topInset={headerHeight}
+        bottomInset={panelHeight}
       />
 
-      <RunPanel
-        runStatus={run.runStatus}
-        hasLocation={run.location !== null}
-        locationError={run.locationError}
-        syncMessage={run.syncMessage}
-        distanceMeters={run.distanceMeters}
-        elapsedSeconds={run.elapsedSeconds}
-        loading={run.loading}
-        startingRun={run.startingRun}
-        restoringRun={run.restoringRun}
-        onStart={run.startRun}
-        onPause={run.pauseRun}
+      <View
+        style={[styles.header, { paddingTop: insets.top + 12 }]}
+        onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
+        pointerEvents="box-none"
+      >
+        <Pill label={pill.label} dotColor={pill.dotColor} />
+      </View>
+
+      <View
+          style={styles.panelWrapper}
+          onLayout={(event) => setPanelHeight(event.nativeEvent.layout.height)}
+        >
+        <RunPanel
+          runStatus={run.runStatus}
+          locationError={run.locationError}
+          syncMessage={run.syncMessage}
+          distanceMeters={run.distanceMeters}
+          elapsedSeconds={run.elapsedSeconds}
+          landSquareMeters={ownLand.areaSquareMeters}
+          territoryCount={ownLand.count}
+          loading={run.loading}
+          startingRun={run.startingRun}
+          restoringRun={run.restoringRun}
+          onStart={run.startRun}
+          onPause={run.pauseRun}
         onResume={run.resumeRun}
         onFinish={run.finishRun}
       />
-    </SafeAreaView>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
   },
+  // Floats over the top of the map; touches outside the buttons reach the map.
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
   },
-  logo: {
-    color: '#C6FF35',
-    fontSize: 25,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-  greeting: {
-    color: '#A0A0A0',
-    fontSize: 11,
-    fontWeight: '700',
-    marginTop: 6,
-  },
-  logoutIconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#1C1E1C',
-    borderWidth: 1,
-    borderColor: '#303330',
-    alignItems: 'center',
-    justifyContent: 'center',
+  // Floats over the bottom of the map, above the tab bar.
+  panelWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
 });
