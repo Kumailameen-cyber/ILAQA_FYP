@@ -11,12 +11,18 @@ namespace ILAQA.Features.Leaderboard;
 // ranking to LeaderboardRules. Read-only: nothing is written.
 public sealed class LeaderboardService(ApplicationDbContext db)
 {
-    public async Task<LeaderboardResponse> GetLeaderboardAsync(string viewerUserId, string? metricText, int? limit)
+    public async Task<LeaderboardResponse> GetLeaderboardAsync(
+        string viewerUserId, string? metricText, int? limit, string? areaText = null)
     {
         if (!LeaderboardRules.TryParseMetric(metricText, out var metric))
             throw ApiException.BadRequest(LeaderboardRules.UnknownMetricMessage);
+        if (!LeaderboardRules.TryParseArea(areaText, out var area))
+            throw ApiException.BadRequest(LeaderboardRules.UnknownAreaMessage);
 
-        var totals = await LoadTotalsAsync();
+        // No area (or distance, which ignores it) = the whole-city totals as before.
+        var totals = area != null && LeaderboardRules.MetricUsesArea(metric)
+            ? await LoadAreaTotalsAsync(area)
+            : await LoadTotalsAsync();
         var ranked = LeaderboardRules.Rank(totals, metric);
 
         // Only the owners who appear on the board, and only the columns the
@@ -34,7 +40,8 @@ public sealed class LeaderboardService(ApplicationDbContext db)
             })
             .ToDictionaryAsync(u => u.Id);
 
-        return LeaderboardRules.BuildBoard(totals, users, metric, viewerUserId, LeaderboardRules.ClampLimit(limit));
+        var board = LeaderboardRules.BuildBoard(totals, users, metric, viewerUserId, LeaderboardRules.ClampLimit(limit));
+        return LeaderboardRules.WithArea(board, area);
     }
 
     public async Task<MyStatsResponse> GetMyStatsAsync(string userId)
@@ -51,6 +58,14 @@ public sealed class LeaderboardService(ApplicationDbContext db)
         int vulnerable = myLand.Count - shielded;
 
         return LeaderboardRules.StatsFor(userId, totals, shielded, vulnerable);
+    }
+
+    // Land and territory count inside the area circle only (area metric =
+    // the intersected m²). Run columns stay 0: distance never uses an area.
+    private async Task<List<RunnerTotals>> LoadAreaTotalsAsync(KarachiArea area)
+    {
+        var rows = await LeaderboardAreaQueries.LandInArea(db, area).ToListAsync();
+        return rows.Select(r => new RunnerTotals(r.OwnerUserId, r.Count, r.Area, 0, 0, 0)).ToList();
     }
 
     // Every runner's totals: land owned now, and finished runs. Two grouped

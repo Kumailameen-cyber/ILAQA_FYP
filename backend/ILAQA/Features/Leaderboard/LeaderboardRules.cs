@@ -24,6 +24,37 @@ public static class LeaderboardRules
             Enum.TryParse(name, ignoreCase: true, out metric);
     }
 
+    public const string UnknownAreaMessage = "Unknown area.";
+    public const string DistanceIsCityWideNote = "Distance is city-wide only; area ignored.";
+
+    // Blank = whole city (area stays null). Otherwise the slug must be in
+    // KarachiAreas.
+    public static bool TryParseArea(string? text, out KarachiArea? area)
+    {
+        area = null;
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        area = KarachiAreas.Find(text);
+        return area != null;
+    }
+
+    // Distance comes from runs, not from land, so a neighbourhood does not apply.
+    public static bool MetricUsesArea(LeaderboardMetric metric) => metric != LeaderboardMetric.Distance;
+
+    // Adds the area slug (or the "ignored" note) to the response. No area
+    // asked for = the same response as before.
+    public static LeaderboardResponse WithArea(LeaderboardResponse board, KarachiArea? area)
+    {
+        if (area == null)
+            return board;
+
+        var distance = LeaderboardMetric.Distance.ToString().ToLowerInvariant();
+        return board.Metric == distance
+            ? board with { AreaNote = DistanceIsCityWideNote }
+            : board with { Area = area.Slug };
+    }
+
     public static int ClampLimit(int? limit) =>
         Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit);
 

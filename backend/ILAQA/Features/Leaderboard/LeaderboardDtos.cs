@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ILAQA.Features.Leaderboard;
 
 // What a Karachi ranking is ordered by (FR-23).
@@ -21,7 +23,16 @@ public sealed record LeaderboardEntry(int Rank, string Name, double Value, bool 
 
 // GET /api/leaderboard: the top rows, plus the viewer's own row (null when
 // they have nothing to rank yet).
-public sealed record LeaderboardResponse(string Metric, List<LeaderboardEntry> Entries, LeaderboardEntry? Me);
+public sealed record LeaderboardResponse(string Metric, List<LeaderboardEntry> Entries, LeaderboardEntry? Me)
+{
+    // Only with ?area=: the slug that was applied, or a note when it was
+    // ignored (distance is city-wide). Left out of the JSON when null.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Area { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AreaNote { get; init; }
+}
 
 // GET /api/stats/me: the runner dashboard (FR-22). Ranks are null until
 // the runner has something to rank.
