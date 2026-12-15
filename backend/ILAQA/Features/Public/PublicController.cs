@@ -28,4 +28,9 @@ public sealed class PublicController(PublicService publicData) : ControllerBase
     [HttpGet("leaderboard")]
     public async Task<List<PublicRankEntry>> GetLeaderboard([FromQuery] string? metric, [FromQuery] int? limit) =>
         await publicData.GetLeaderboardAsync(metric, limit);
+
+    // Wake-up call: the website calls this first so a scaled-to-zero API
+    // starts. No database call and no service, just {"status":"ok"}.
+    [HttpGet("health")]
+    public PublicHealthResponse GetHealth() => new("ok");
 }
