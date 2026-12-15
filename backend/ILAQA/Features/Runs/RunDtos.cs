@@ -103,6 +103,10 @@ public sealed record MapTerritoryDto(
     // Same as RunTerritoryDto.Holes: only sent when the land has holes.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<List<LatLng>>? Holes { get; init; }
+
+    // Owner's profile photo: only for the caller's own land or a public owner,
+    // otherwise null (same privacy rule as OwnerLabel).
+    public string? OwnerPictureUrl { get; init; }
 }
 
 public sealed record RunDistanceResponse(
