@@ -3,38 +3,6 @@
 
 import { useEffect, useState } from "react";
 
-const runners = [
-  { name: "Abdul Rehman", area: "Malir Cantt", territory: 12.84, distance: 186.2, streak: 12 },
-  { name: "Kumail A.", area: "Nazimabad", territory: 11.2, distance: 174.8, streak: 9 },
-  { name: "Abdul Wasay", area: "DHA", territory: 9.76, distance: 160.3, streak: 16 },
-  { name: "Mustafa Imran", area: "Clifton", territory: 8.94, distance: 142.1, streak: 7 },
-  { name: "Noor F.", area: "Gulshan", territory: 8.41, distance: 138.4, streak: 11 },
-];
-
-const competitions = [
-  {
-    name: "Clifton Coastline",
-    type: "ZONE RACE",
-    date: "24 OCT - 02 NOV",
-    runners: 84,
-    description: "Claim the most territory along the coastline.",
-  },
-  {
-    name: "Campus 250 Relay",
-    type: "DISTANCE RACE",
-    date: "05 NOV - 12 NOV",
-    runners: 48,
-    description: "Every kilometre counts. Race your university rivals.",
-  },
-  {
-    name: "Karachi Sprint Week",
-    type: "CITY CHALLENGE",
-    date: "12 SEP - 19 SEP",
-    runners: 62,
-    description: "A city-wide challenge to cover the most distance.",
-  },
-];
-
 const navigation = [
   { id: "home", label: "Home" },
   { id: "map", label: "Explore Map" },
@@ -45,14 +13,19 @@ const navigation = [
 
 // FR-24: real data from the ILAQA API (GET /api/public/territories,
 // /api/public/summary and /api/public/leaderboard?metric=...). The API
-// address comes from NEXT_PUBLIC_API_URL
-// (for example https://your-api.example.com). When it is not set, or the API
-// cannot be reached, the page keeps showing the demo data above.
+// address comes from NEXT_PUBLIC_API_URL (for example
+// https://your-api.example.com). There is no demo data: until the API answers
+// the page shows loading / waking-up messages, never made-up numbers.
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const REFRESH_MS = 60000;
+// The API scales to zero, so the first request after a quiet time can be slow.
+const REQUEST_TIMEOUT_MS = 20000;
+// Wait before retry 1, retry 2; every later retry waits RETRY_LATER_MS.
+const RETRY_DELAYS_MS = [5000, 10000];
+const RETRY_LATER_MS = 30000;
 
 async function loadPublicData() {
-  const options = { signal: AbortSignal.timeout(8000) };
+  const options = { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) };
   const [territories, summary] = await Promise.all([
     fetch(`${API_URL}/api/public/territories`, options),
     fetch(`${API_URL}/api/public/summary`, options),
@@ -72,7 +45,7 @@ const METRICS = [
 async function loadLeaderboard(metric) {
   const response = await fetch(
     `${API_URL}/api/public/leaderboard?metric=${metric}&limit=10`,
-    { signal: AbortSignal.timeout(8000) }
+    { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
   );
   if (!response.ok) throw new Error("ILAQA API error");
   return response.json();
@@ -161,6 +134,65 @@ function TerritoryMap({ territories }) {
   );
 }
 
+// Loads something from the API, then again every minute. If a request fails
+// (the API is waking up) it retries after 5 s, 10 s, then every 30 s, and
+// "waking" is true until a request works. "data" stays null until then.
+// The load is repeated when "restartKey" changes.
+function useLiveData(load, restartKey) {
+  const [data, setData] = useState(null);
+  const [waking, setWaking] = useState(false);
+
+  useEffect(() => {
+    if (!API_URL) return undefined;
+    let stopped = false;
+    let timer;
+    let failures = 0;
+    setData(null);
+    setWaking(false);
+
+    async function run() {
+      let delay;
+      try {
+        const result = await load();
+        if (stopped) return;
+        failures = 0;
+        setData(result);
+        setWaking(false);
+        delay = REFRESH_MS;
+      } catch {
+        if (stopped) return;
+        delay = RETRY_DELAYS_MS[failures] ?? RETRY_LATER_MS;
+        failures += 1;
+        setWaking(true);
+      }
+      timer = setTimeout(run, delay);
+    }
+
+    run();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restartKey]);
+
+  return { data, waking };
+}
+
+// Shown in place of a section's content until its data has arrived.
+function LiveStatus({ waking }) {
+  if (!API_URL) {
+    return <p className="live-status">Live data is not configured.</p>;
+  }
+  return (
+    <div className="live-status" role="status">
+      <div className="skeleton" />
+      <div className="skeleton short" />
+      <p>{waking ? "Live data is waking up, retrying…" : "Connecting to live data…"}</p>
+    </div>
+  );
+}
+
 function Arrow() {
   return <span aria-hidden="true">↗</span>;
 }
@@ -181,7 +213,6 @@ function PodiumCard({ runner, rank }) {
           .slice(0, 2)}
       </div>
       <h3>{runner.name}</h3>
-      {runner.place && <p>{runner.place}</p>}
       <strong>{runner.value}</strong>
     </article>
   );
@@ -190,94 +221,28 @@ function PodiumCard({ runner, rank }) {
 export default function Home() {
   const [theme, setTheme] = useState("dark");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [area, setArea] = useState("All Areas");
-  const [live, setLive] = useState(null); // real API data, or null = demo
   const [metric, setMetric] = useState("area");
-  const [liveBoard, setLiveBoard] = useState(null); // leaderboard rows, or null
   const [now, setNow] = useState(() => Date.now());
 
+  const { data: live, waking: mapWaking } = useLiveData(loadPublicData, "public");
+  const { data: liveBoard, waking: boardWaking } = useLiveData(
+    () => loadLeaderboard(metric),
+    metric
+  );
+
+  // Keeps "Updated N min ago" moving between refreshes.
   useEffect(() => {
-    if (!API_URL) return undefined;
-    let stopped = false;
-
-    async function refresh() {
-      try {
-        const data = await loadPublicData();
-        if (!stopped) setLive(data);
-      } catch {
-        // API unreachable: keep whatever is shown (demo data at first).
-      }
-    }
-
-    refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    // Keeps "Updated N min ago" moving between refreshes.
     const clock = setInterval(() => setNow(Date.now()), 30000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-      clearInterval(clock);
-    };
+    return () => clearInterval(clock);
   }, []);
 
-  // The selected leaderboard tab: loaded again when the tab changes and every
-  // minute. If it fails, the board falls back to the summary / demo data.
-  useEffect(() => {
-    if (!API_URL) return undefined;
-    let stopped = false;
-    setLiveBoard(null);
-
-    async function refreshBoard() {
-      try {
-        const rows = await loadLeaderboard(metric);
-        if (!stopped) setLiveBoard(rows);
-      } catch {
-        // keep the fallback
-      }
-    }
-
-    refreshBoard();
-    const timer = setInterval(refreshBoard, REFRESH_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [metric]);
-
-  const areas = [
-    "All Areas",
-    ...new Set(runners.map((runner) => runner.area)),
-  ];
-
-  const filteredRunners =
-    area === "All Areas"
-      ? runners
-      : runners.filter((runner) => runner.area === area);
-
-  // One shape for the podium and table, from the API or the demo data.
-  // The live board is the leaderboard endpoint for the chosen tab; if that
-  // call failed, the area top list from the summary is used for the area tab.
-  const liveRows = liveBoard ?? (metric === "area" ? live?.summary.topByArea : null);
-  const board = liveRows
-    ? liveRows.map((entry) => ({
-        rank: entry.rank,
-        name: entry.name,
-        place: null,
-        value: formatMetricValue(metric, entry.value),
-      }))
-    : runners.map((runner, index) => ({
-        rank: index + 1,
-        name: runner.name,
-        place: runner.area,
-        value: `${runner.territory.toFixed(2)} km²`,
-      }));
-
-  const showLive = Boolean(liveRows);
+  // One shape for the podium and table: the rows of the chosen leaderboard tab.
+  const board = (liveBoard ?? []).map((entry) => ({
+    rank: entry.rank,
+    name: entry.name,
+    value: formatMetricValue(metric, entry.value),
+  }));
   const columnLabel = METRICS.find((item) => item.key === metric).column;
-
-  const tableRows = showLive
-    ? board
-    : filteredRunners.map((runner) => board[runners.indexOf(runner)]);
 
   function navigate(id) {
     setMenuOpen(false);
@@ -465,63 +430,51 @@ export default function Home() {
                 <div className="rankings-heading">
                   <h3>TOP RUNNERS ↗</h3>
 
-                  {API_URL && (
-                    <div className="metric-tabs" role="tablist" aria-label="Leaderboard">
-                      {METRICS.map((item) => (
-                        <button
-                          key={item.key}
-                          type="button"
-                          role="tab"
-                          aria-selected={metric === item.key}
-                          className={metric === item.key ? "active" : ""}
-                          onClick={() => setMetric(item.key)}
-                        >
-                          {item.tab}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {!showLive && (
-                    <select
-                      value={area}
-                      onChange={(event) => setArea(event.target.value)}
-                      aria-label="Filter runners by area"
-                    >
-                      {areas.map((item) => (
-                        <option key={item}>{item}</option>
-                      ))}
-                    </select>
-                  )}
+                  <div className="metric-tabs" role="tablist" aria-label="Leaderboard">
+                    {METRICS.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={metric === item.key}
+                        className={metric === item.key ? "active" : ""}
+                        onClick={() => setMetric(item.key)}
+                      >
+                        {item.tab}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>RANK</th>
-                        <th>RUNNER</th>
-                        {!showLive && <th>AREA</th>}
-                        <th>{showLive ? columnLabel : "TERRITORY"}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tableRows.map((row) => (
-                        <tr key={`${row.rank}-${row.name}`}>
-                          <td>#{String(row.rank).padStart(2, "0")}</td>
-                          <td className="runner-name">{row.name}</td>
-                          {!showLive && <td>{row.place}</td>}
-                          <td className="accent">{row.value}</td>
-                        </tr>
-                      ))}
-                      {showLive && tableRows.length === 0 && (
+                {liveBoard ? (
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
                         <tr>
-                          <td colSpan={3}>No land has been claimed yet.</td>
+                          <th>RANK</th>
+                          <th>RUNNER</th>
+                          <th>{columnLabel}</th>
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {board.map((row) => (
+                          <tr key={`${row.rank}-${row.name}`}>
+                            <td>#{String(row.rank).padStart(2, "0")}</td>
+                            <td className="runner-name">{row.name}</td>
+                            <td className="accent">{row.value}</td>
+                          </tr>
+                        ))}
+                        {board.length === 0 && (
+                          <tr>
+                            <td colSpan={3}>No runs yet</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <LiveStatus waking={boardWaking} />
+                )}
               </div>
             </div>
           </div>
@@ -549,8 +502,8 @@ export default function Home() {
 
             <div className="map-card">
               <div className="map-card-top">
-                {live ? "KARACHI / LIVE TERRITORIES" : "KARACHI / TERRITORY PREVIEW"}
-                <span>{live ? "● LIVE" : "● DEMO VIEW"}</span>
+                KARACHI / LIVE TERRITORIES
+                <span>{live ? "● LIVE" : "○ CONNECTING"}</span>
               </div>
 
               {live ? (
@@ -566,10 +519,7 @@ export default function Home() {
                   </p>
                 </>
               ) : (
-                <img
-                  src="/Map%20.jpg"
-                  alt="Karachi territory map preview"
-                />
+                <LiveStatus waking={mapWaking} />
               )}
 
               <div className="map-overlay">
@@ -597,22 +547,11 @@ export default function Home() {
             </p>
 
             <div className="competition-grid">
-              {competitions.map((competition, index) => (
-                <article
-                  className="competition-card"
-                  key={competition.name}
-                >
-                  <div className="competition-number">
-                    0{index + 1} / {competition.type}
-                  </div>
-                  <h3>{competition.name}</h3>
-                  <p>{competition.description}</p>
-                  <div className="competition-meta">
-                    <span>{competition.date}</span>
-                    <span>{competition.runners} RUNNERS</span>
-                  </div>
-                </article>
-              ))}
+              <article className="competition-card">
+                <div className="competition-number">COMING SOON</div>
+                <h3>Zone and Distance races</h3>
+                <p>Coming in FYP-II.</p>
+              </article>
             </div>
           </div>
         </section>
