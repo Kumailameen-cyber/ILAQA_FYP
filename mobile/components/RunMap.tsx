@@ -2,7 +2,7 @@
 // runner's territories, the recenter button, the "finding location" banner
 // and the "Territory claimed" message when a live claim appears.
 
-import { memo, RefObject } from 'react';
+import { memo, RefObject, useState } from 'react';
 import {
   View,
   Text,
@@ -82,6 +82,8 @@ function RunMap({
   topInset,
   bottomInset,
 }: RunMapProps) {
+  const [mapReady, setMapReady] = useState(false);
+
   return (
     <View style={styles.mapContainer}>
       <MapView
@@ -90,7 +92,8 @@ function RunMap({
         provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
         initialRegion={KARACHI_REGION}
         customMapStyle={ILAQA_MAP_STYLE}
-        mapPadding={{ top: topInset, bottom: bottomInset, left: 0, right: 0 }}
+        onMapReady={() => setMapReady(true)}
+        mapPadding={mapReady ? { top: topInset, bottom: bottomInset, left: 0, right: 0 } : undefined}
         userInterfaceStyle="dark"
         showsBuildings={false}
         showsIndoors={false}
