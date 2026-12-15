@@ -27,6 +27,17 @@ const REQUEST_TIMEOUT_MS = 20000;
 const RETRY_DELAYS_MS = [5000, 10000];
 const RETRY_LATER_MS = 30000;
 
+// Wakes the API before the first data load, once per page load (the map and
+// the leaderboard share the same call). Errors are ignored: the endpoint may
+// not exist yet, and the data loads retry anyway.
+let wakeRequest = null;
+function wakeApi() {
+  wakeRequest ??= fetch(`${API_URL}/api/public/health`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  }).catch(() => {});
+  return wakeRequest;
+}
+
 async function loadPublicData() {
   const options = { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) };
   const [territories, summary] = await Promise.all([
@@ -156,10 +167,16 @@ function useLiveData(load, restartKey) {
     let stopped = false;
     let timer;
     let failures = 0;
+    let firstRun = true;
     setData(null);
     setWaking(false);
 
     async function run() {
+      if (firstRun) {
+        firstRun = false;
+        await wakeApi();
+        if (stopped) return;
+      }
       let delay;
       try {
         const result = await load();
