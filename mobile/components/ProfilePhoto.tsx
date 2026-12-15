@@ -15,7 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AppPopup, { PopupMessage } from './AppPopup';
 import RunnerAvatar from './RunnerAvatar';
-import { colors } from '../theme/tokens';
+import { Button } from './ui';
+import { colors, fonts, radius, text } from '../theme/tokens';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -179,7 +180,7 @@ export default function ProfilePhoto({
             style={styles.closePhotoButton}
             onPress={() => setViewingPhoto(false)}
           >
-            <Ionicons name="close" size={28} color="#FFFFFF" />
+            <Ionicons name="close" size={28} color={colors.chalk} />
           </TouchableOpacity>
 
           {pictureUrl && (
@@ -216,25 +217,20 @@ export default function ProfilePhoto({
               />
             )}
 
-            <TouchableOpacity
-              style={styles.uploadPhotoButton}
+            <Button
+              label="UPLOAD PHOTO"
               onPress={uploadPhoto}
-              disabled={uploadingPicture}
-            >
-              {uploadingPicture ? (
-                <ActivityIndicator color="#0C0D0C" />
-              ) : (
-                <Text style={styles.uploadPhotoText}>UPLOAD PHOTO</Text>
-              )}
-            </TouchableOpacity>
+              loading={uploadingPicture}
+              style={styles.previewButton}
+            />
 
-            <TouchableOpacity
-              style={styles.cancelPhotoButton}
+            <Button
+              label="CANCEL"
+              variant="secondary"
               onPress={() => setSelectedPhoto(null)}
               disabled={uploadingPicture}
-            >
-              <Text style={styles.cancelPhotoText}>CANCEL</Text>
-            </TouchableOpacity>
+              style={styles.previewButton}
+            />
           </View>
         </View>
       </Modal>
@@ -255,7 +251,7 @@ export default function ProfilePhoto({
                 onPress={() => setMenuVisible(false)}
                 accessibilityLabel="Close menu"
               >
-                <Ionicons name="close" size={26} color="#FFFFFF" />
+                <Ionicons name="close" size={26} color={colors.chalk} />
               </TouchableOpacity>
             </View>
 
@@ -267,7 +263,7 @@ export default function ProfilePhoto({
                   setViewingPhoto(true);
                 }}
               >
-                <Ionicons name="eye-outline" size={22} color="#C6FF35" />
+                <Ionicons name="eye-outline" size={22} color={colors.volt} />
                 <Text style={styles.menuOptionText}>View Photo</Text>
               </TouchableOpacity>
             )}
@@ -279,7 +275,7 @@ export default function ProfilePhoto({
                 pickPhoto();
               }}
             >
-              <Ionicons name="image-outline" size={22} color="#C6FF35" />
+              <Ionicons name="image-outline" size={22} color={colors.volt} />
               <Text style={styles.menuOptionText}>
                 {pictureUrl ? 'Change Photo' : 'Upload Photo'}
               </Text>
@@ -293,7 +289,7 @@ export default function ProfilePhoto({
                   setConfirmRemoveVisible(true);
                 }}
               >
-                <Ionicons name="trash-outline" size={22} color="#FF7777" />
+                <Ionicons name="trash-outline" size={22} color={colors.danger} />
                 <Text style={[styles.menuOptionText, styles.removeText]}>
                   Remove Photo
                 </Text>
@@ -351,7 +347,7 @@ const styles = StyleSheet.create({
   },
   photoViewer: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -367,29 +363,29 @@ const styles = StyleSheet.create({
   },
   previewOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.85)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   previewCard: {
     width: '100%',
-    backgroundColor: '#1A1C1A',
-    borderRadius: 20,
+    backgroundColor: colors.raised,
+    borderRadius: radius.popup,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#333833',
+    borderColor: colors.borderSubtle,
   },
   previewTitle: {
-    color: '#C6FF35',
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: 1,
+    ...text.display,
+    fontSize: 22,
+    lineHeight: 26,
     marginBottom: 8,
   },
   previewSubtitle: {
-    color: '#AAAAAA',
+    ...text.body,
+    color: colors.text2,
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 24,
@@ -399,56 +395,36 @@ const styles = StyleSheet.create({
     height: 220,
     borderRadius: 110,
     borderWidth: 3,
-    borderColor: '#C6FF35',
+    borderColor: colors.volt,
     marginBottom: 28,
   },
-  uploadPhotoButton: {
-    backgroundColor: '#C6FF35',
+  previewButton: {
     width: '100%',
-    paddingVertical: 15,
-    borderRadius: 12,
-    alignItems: 'center',
     marginBottom: 12,
-  },
-  uploadPhotoText: {
-    color: '#0C0D0C',
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  cancelPhotoButton: {
-    width: '100%',
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  cancelPhotoText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
   },
   menuOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     padding: 24,
   },
   menuCard: {
-    backgroundColor: '#1C1E1C',
-    borderRadius: 20,
+    backgroundColor: colors.raised,
+    borderRadius: radius.popup,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#303330',
+    borderColor: colors.borderSubtle,
   },
   menuHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginBottom: 12,
   },
   menuTitle: {
-    color: '#C6FF35',
-    fontSize: 19,
-    fontWeight: '800',
-    letterSpacing: 1,
+    ...text.display,
+    fontSize: 22,
+    lineHeight: 26,
   },
   menuOption: {
     flexDirection: 'row',
@@ -456,14 +432,14 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingVertical: 17,
     borderBottomWidth: 1,
-    borderBottomColor: '#303330',
+    borderBottomColor: colors.borderSubtle,
   },
   menuOptionText: {
-    color: '#FFFFFF',
+    fontFamily: fonts.bodySemi,
     fontSize: 16,
-    fontWeight: '600',
+    color: colors.chalk,
   },
   removeText: {
-    color: '#FF7777',
+    color: colors.danger,
   },
 });

@@ -6,7 +6,7 @@
 // the foreground watcher here only draws the live line on the map.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { appAlert } from '../components/AppAlert';
 import MapView, { LatLng } from 'react-native-maps';
 import * as Location from 'expo-location';
 import * as Crypto from 'expo-crypto';
@@ -166,7 +166,7 @@ export function useRunTracking({
     (runId: string, message: string) => {
       stopGpsWatcher();
       clearRunFromScreen();
-      Alert.alert('Run Finished', message);
+      appAlert('success', 'Run Finished', message);
       sendFinish(runId);
     },
     [stopGpsWatcher, clearRunFromScreen, sendFinish]
@@ -544,7 +544,8 @@ export function useRunTracking({
       const permission = await Location.requestForegroundPermissionsAsync();
 
       if (permission.status !== 'granted') {
-        Alert.alert(
+        appAlert(
+          'warning',
           'Location Required',
           'Please enable location permission to start running.'
         );
@@ -554,7 +555,8 @@ export function useRunTracking({
       const enabled = await Location.hasServicesEnabledAsync();
 
       if (!enabled) {
-        Alert.alert(
+        appAlert(
+          'warning',
           'GPS Disabled',
           'Please enable location services on your phone.'
         );
@@ -566,7 +568,8 @@ export function useRunTracking({
         await Location.requestBackgroundPermissionsAsync();
 
       if (backgroundPermission.status !== 'granted') {
-        Alert.alert(
+        appAlert(
+          'warning',
           'Background Location Required',
           'Please allow background location to record runs while your phone is locked.'
         );
@@ -653,7 +656,7 @@ export function useRunTracking({
         }
       }
 
-      Alert.alert('GPS Error', 'Unable to start GPS tracking. Please try again.');
+      appAlert('error', 'GPS Error', 'Unable to start GPS tracking. Please try again.');
     } finally {
       setStartingRun(false);
     }
@@ -678,7 +681,8 @@ export function useRunTracking({
       await stopBackgroundTracking();
     } catch (error) {
       console.error('Unable to fully pause GPS:', error);
-      Alert.alert(
+      appAlert(
+        'warning',
         'GPS Warning',
         'Recording was disabled where possible. Check tracking before resuming.'
       );
@@ -692,7 +696,7 @@ export function useRunTracking({
     if (statusRef.current !== 'paused' || busyRef.current) return;
     const runId = activeRunIdRef.current;
     if (!runId) {
-      Alert.alert('Run Error', 'No active run was found.');
+      appAlert('error', 'Run Error', 'No active run was found.');
       return;
     }
     busyRef.current = true;
@@ -720,7 +724,7 @@ export function useRunTracking({
       try { await setRunRecording(runId, false); } catch (e) { console.error(e); }
       try { await saveRunTiming(runId, elapsedBeforeSegmentRef.current, null); } catch (e) { console.error(e); }
       try { await stopBackgroundTracking(); } catch (e) { console.error(e); }
-      Alert.alert('GPS Error', 'Unable to resume GPS tracking.');
+      appAlert('error', 'GPS Error', 'Unable to resume GPS tracking.');
     } finally {
       busyRef.current = false;
       setStartingRun(false);
@@ -739,7 +743,7 @@ export function useRunTracking({
 
   const finishRun = () => {
     if (busyRef.current) return;
-    Alert.alert('Finish Run?', 'Stop GPS tracking and keep the recorded route on this phone?', [
+    appAlert('confirm', 'Finish Run?', 'Stop GPS tracking and keep the recorded route on this phone?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Finish',
@@ -762,12 +766,12 @@ export function useRunTracking({
             if (runId) await markRunFinishRequested(runId, finishedAt, activeSeconds);
             await clearActiveRun();
             clearRunFromScreen();
-            Alert.alert('Run Saved',
+            appAlert('success', 'Run Saved',
               `Live distance: ${totalKm} km\nTime: ${totalTime}\nGPS points stored: ${savedPoints.length}\n\nGPS points are stored on your phone. Territory claims will sync with the backend when connected.`);
             if (runId) sendFinish(runId);
           } catch (error) {
             console.error('Unable to finish run safely:', error);
-            Alert.alert('Finish Error', 'Could not fully stop tracking. Your run has not been cleared. Try Finish again.');
+            appAlert('error', 'Finish Error', 'Could not fully stop tracking. Your run has not been cleared. Try Finish again.');
           } finally {
             busyRef.current = false;
             setStartingRun(false);

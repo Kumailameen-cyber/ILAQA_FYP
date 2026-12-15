@@ -9,9 +9,9 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { appAlert } from './AppAlert';
 import { colors, fonts, radius, text } from '../theme/tokens';
 
 type EditableProfileFieldProps = {
@@ -39,12 +39,12 @@ export default function EditableProfileField({
     const newValue = input.trim();
 
     if (isName && newValue.length < 2) {
-      Alert.alert('Invalid name', 'Name must be at least 2 characters.');
+      appAlert('warning', 'Invalid name', 'Name must be at least 2 characters.');
       return;
     }
 
     if (newValue.length > maxLength) {
-      Alert.alert('Too long', `Maximum ${maxLength} characters allowed.`);
+      appAlert('warning', 'Too long', `Maximum ${maxLength} characters allowed.`);
       return;
     }
 
@@ -59,7 +59,8 @@ export default function EditableProfileField({
       await onSave(newValue);
       setEditing(false);
     } catch (error) {
-      Alert.alert(
+      appAlert(
+        'error',
         'Update failed',
         error instanceof Error
           ? error.message

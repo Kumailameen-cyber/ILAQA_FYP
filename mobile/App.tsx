@@ -3,12 +3,13 @@
 
 import './services/backgroundLocationTask';
 import { useEffect, useState } from 'react';
-import { View, StyleSheet, Alert, Text } from 'react-native';
+import { View, StyleSheet, Text } from 'react-native';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import RegisterScreen from './screens/RegisterScreen';
 import LoginScreen from './screens/LoginScreen';
+import { AppAlertHost, appAlert } from './components/AppAlert';
 import HomeScreen from './screens/HomeScreen';
 import VerifyEmailScreen from './screens/VerifyEmailScreen';
 import ForgotPasswordScreen from './screens/ForgotPasswordScreen';
@@ -40,6 +41,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppContent />
+      <AppAlertHost />
     </SafeAreaProvider>
   );
 }
@@ -104,7 +106,8 @@ function AppContent() {
     } catch (error) {
       console.log('Logout failed:', error);
 
-      Alert.alert(
+      appAlert(
+        'error',
         'Logout failed',
         'Could not complete logout. Check your connection and try again.'
       );

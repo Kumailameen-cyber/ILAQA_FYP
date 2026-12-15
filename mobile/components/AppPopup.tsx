@@ -1,18 +1,14 @@
-// Popups: the shared ILAQA popup card, plus a hook and wrapper for screens
-// that show one message at a time.
+// Popups (board 99): the shared ILAQA popup card, plus a hook and wrapper for
+// screens that show one message at a time. Raised card on a scrim, an icon
+// per type, display-font title, secondary-text message and the shared Button.
 
 import { ComponentProps, useCallback, useState } from 'react';
-import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-} from 'react-native';
+import { Modal, View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Button } from './ui';
+import { colors, radius, text } from '../theme/tokens';
 
-type PopupType = 'success' | 'error' | 'warning' | 'confirm';
+export type PopupType = 'success' | 'error' | 'warning' | 'confirm';
 
 type AppPopupProps = {
   visible: boolean;
@@ -24,6 +20,22 @@ type AppPopupProps = {
   confirmText?: string;
   cancelText?: string;
   loading?: boolean;
+  // A confirm that deletes or ends something: the confirm button is red.
+  destructive?: boolean;
+};
+
+const TYPE_COLOR: Record<PopupType, string> = {
+  success: colors.success,
+  error: colors.danger,
+  warning: colors.warning,
+  confirm: colors.volt,
+};
+
+const TYPE_ICON: Record<PopupType, ComponentProps<typeof Ionicons>['name']> = {
+  success: 'checkmark-circle-outline',
+  error: 'close-circle-outline',
+  warning: 'warning-outline',
+  confirm: 'help-circle-outline',
 };
 
 export default function AppPopup({
@@ -36,26 +48,9 @@ export default function AppPopup({
   confirmText = 'CONFIRM',
   cancelText = 'CANCEL',
   loading = false,
+  destructive = false,
 }: AppPopupProps) {
   const isConfirm = type === 'confirm';
-
-  const color =
-    type === 'error'
-      ? '#FF7777'
-      : type === 'warning'
-        ? '#FFCC66'
-        : '#C6FF35';
-
-  const iconName: ComponentProps<
-    typeof Ionicons
-  >['name'] =
-    type === 'success'
-      ? 'checkmark-circle-outline'
-      : type === 'error'
-        ? 'close-circle-outline'
-        : type === 'warning'
-          ? 'warning-outline'
-          : 'help-circle-outline';
 
   return (
     <Modal
@@ -68,45 +63,29 @@ export default function AppPopup({
     >
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <Ionicons
-            name={iconName}
-            size={46}
-            color={color}
-          />
+          <Ionicons name={TYPE_ICON[type]} size={46} color={TYPE_COLOR[type]} />
 
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
 
           <View style={styles.actions}>
             {isConfirm && (
-              <TouchableOpacity
-                style={styles.cancelButton}
+              <Button
+                label={cancelText}
+                variant="secondary"
                 onPress={onClose}
                 disabled={loading}
-              >
-                <Text style={styles.cancelText}>
-                  {cancelText}
-                </Text>
-              </TouchableOpacity>
+                style={styles.action}
+              />
             )}
 
-            <TouchableOpacity
-              style={[
-                styles.confirmButton,
-                { backgroundColor: color },
-                loading && { opacity: 0.6 },
-              ]}
-              onPress={isConfirm ? onConfirm : onClose}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#0C0D0C" />
-              ) : (
-                <Text style={styles.confirmText}>
-                  {isConfirm ? confirmText : 'OK'}
-                </Text>
-              )}
-            </TouchableOpacity>
+            <Button
+              label={isConfirm ? confirmText : 'OK'}
+              variant={destructive ? 'danger' : 'primary'}
+              onPress={isConfirm ? (onConfirm ?? onClose) : onClose}
+              loading={loading}
+              style={styles.action}
+            />
           </View>
         </View>
       </View>
@@ -117,62 +96,41 @@ export default function AppPopup({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.85)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
   card: {
-    backgroundColor: '#1C1E1C',
-    borderRadius: 20,
+    backgroundColor: colors.raised,
+    borderRadius: radius.popup,
     borderWidth: 1,
-    borderColor: '#303330',
-    padding: 26,
+    borderColor: colors.borderSubtle,
+    padding: 24,
     alignItems: 'center',
   },
   title: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '900',
+    ...text.display,
+    fontSize: 22,
+    lineHeight: 26,
     marginTop: 16,
     textAlign: 'center',
   },
   message: {
-    color: '#A5A9A5',
+    ...text.body,
+    color: colors.text2,
     fontSize: 14,
     lineHeight: 22,
     textAlign: 'center',
     marginTop: 12,
-    marginBottom: 26,
+    marginBottom: 24,
   },
   actions: {
     flexDirection: 'row',
     gap: 12,
     width: '100%',
   },
-  cancelButton: {
+  action: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: '#444944',
-    borderRadius: 10,
-    paddingVertical: 15,
-    alignItems: 'center',
-  },
-  cancelText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  confirmButton: {
-    flex: 1,
-    borderRadius: 10,
-    paddingVertical: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmText: {
-    color: '#0C0D0C',
-    fontSize: 13,
-    fontWeight: '900',
   },
 });
 
