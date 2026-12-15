@@ -55,6 +55,26 @@ public static class LeaderboardRules
             : board with { Area = area.Slug };
     }
 
+    public const string ProfilePrivateMessage = "This profile is private.";
+
+    // A profile can be opened when it is public or it is the viewer's own.
+    // A missing runner is treated like a private one (no way to probe ids).
+    public static bool CanViewProfile(ApplicationUser? runner, string viewerUserId) =>
+        runner != null && (runner.IsProfilePublic || runner.Id == viewerUserId);
+
+    // The id goes out only where the profile may be opened.
+    public static string? RunnerIdFor(ApplicationUser? runner, string viewerUserId) =>
+        CanViewProfile(runner, viewerUserId) ? runner!.Id : null;
+
+    public static RunnerStatsResponse RunnerStatsFor(ApplicationUser runner, string viewerUserId, MyStatsResponse stats) =>
+        new(
+            TerritoryDetectionService.OwnerLabel(runner, viewerUserId),
+            TerritoryDetectionService.OwnerColor(runner.Id),
+            runner.ProfilePictureUrl,
+            stats.TerritoryCount, stats.TotalAreaSquareMeters, stats.ShieldedCount, stats.VulnerableCount,
+            stats.CompletedRuns, stats.TotalDistanceMeters, stats.TotalActiveSeconds,
+            stats.AreaRank, stats.DistanceRank, stats.TerritoryRank);
+
     public static int ClampLimit(int? limit) =>
         Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit);
 
@@ -98,7 +118,8 @@ public static class LeaderboardRules
 
         LeaderboardEntry ToEntry((int Rank, RunnerTotals Totals) row)
         {
-            var name = users.TryGetValue(row.Totals.UserId, out var user)
+            users.TryGetValue(row.Totals.UserId, out var user);
+            var name = user != null
                 ? TerritoryDetectionService.OwnerLabel(user, viewerUserId)
                 : TerritoryDetectionService.AnonymousOwnerLabel;
 
@@ -107,7 +128,10 @@ public static class LeaderboardRules
                 name,
                 Math.Round(ValueOf(row.Totals, metric), 2),
                 row.Totals.UserId == viewerUserId,
-                TerritoryDetectionService.OwnerColor(row.Totals.UserId));
+                TerritoryDetectionService.OwnerColor(row.Totals.UserId))
+            {
+                RunnerId = RunnerIdFor(user, viewerUserId)
+            };
         }
 
         var mine = ranked.FindIndex(r => r.Totals.UserId == viewerUserId);

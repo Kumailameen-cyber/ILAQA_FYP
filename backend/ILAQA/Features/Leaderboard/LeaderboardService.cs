@@ -44,6 +44,15 @@ public sealed class LeaderboardService(ApplicationDbContext db)
         return LeaderboardRules.WithArea(board, area);
     }
 
+    public async Task<RunnerStatsResponse> GetRunnerStatsAsync(string viewerUserId, string runnerId)
+    {
+        var runner = await RunnerProfileQueries.ProfileOf(db, runnerId).FirstOrDefaultAsync();
+        if (!LeaderboardRules.CanViewProfile(runner, viewerUserId))
+            throw ApiException.NotFound(LeaderboardRules.ProfilePrivateMessage);
+
+        return LeaderboardRules.RunnerStatsFor(runner!, viewerUserId, await GetMyStatsAsync(runnerId));
+    }
+
     public async Task<MyStatsResponse> GetMyStatsAsync(string userId)
     {
         var totals = await LoadTotalsAsync();

@@ -17,6 +17,7 @@ public sealed class ApiException(int statusCode, object? body = null)
     public int? RetryAfterSeconds { get; init; }
 
     public static ApiException BadRequest(string message) => new(StatusCodes.Status400BadRequest, new ErrorResponse(message));
+    public static ApiException NotFound(string message) => new(StatusCodes.Status404NotFound, new ErrorResponse(message));
     public static ApiException Unauthorized(string message) => new(StatusCodes.Status401Unauthorized, new ErrorResponse(message));
     public static ApiException Conflict(string message) => new(StatusCodes.Status409Conflict, new ErrorResponse(message));
     public static ApiException TooManyRequests(string message, TimeSpan? retryAfter = null) =>
