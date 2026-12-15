@@ -20,6 +20,7 @@ export const colors = {
   success: '#4ADE80',
   scrim: 'rgba(5,7,6,0.72)', // behind popups and sheets
   panelGlass: 'rgba(21,26,24,0.92)', // GPS pill on top of the map
+  glassHighlight: 'rgba(255,255,255,0.12)', // 1 dp top edge of glass bars
 } as const;
 
 // Font family names registered in App.tsx with useFonts.

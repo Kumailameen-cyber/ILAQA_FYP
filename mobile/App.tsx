@@ -144,7 +144,7 @@ function AppContent() {
               onLogout={handleLogout}
             />
           ) : activeTab === 'ranks' ? (
-            <RanksScreen />
+            <RanksScreen runnerId={runner.id} />
           ) : activeTab === 'profile' ? (
             <ProfileScreen
               onDisplayNameUpdated={(newName) => {

@@ -7,7 +7,6 @@ import {
   View,
   Text,
   Image,
-  AccessibilityInfo,
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
@@ -22,7 +21,9 @@ import MapView, {
   Polygon,
   LatLng,
 } from 'react-native-maps';
+import { useReduceMotion } from '../hooks/useReduceMotion';
 import { ConfirmedTerritory } from '../services/runStorage';
+import { initialsOf, isAnonymousName, pickColor } from '../services/ownerBadge';
 import { ILAQA_MAP_STYLE } from '../theme/mapStyle';
 import { colors, radius, sizes, territoryColors, text } from '../theme/tokens';
 import TerritorySheet from './TerritorySheet';
@@ -50,15 +51,9 @@ function fillAlpha(isMine: boolean, isNew: boolean): number {
   return isNew ? 0.6 : 0.22;
 }
 
-// A rival's colour: one of the palette colours, chosen from their colorHex
-// with a fixed hash, so the same runner always gets the same colour.
+// A rival's colour: one palette colour, the same for the same runner.
 function rivalColor(territory: ConfirmedTerritory): string {
-  const key = (territory.colorHex ?? territory.ownerLabel ?? '').toLowerCase();
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  return territoryColors[hash % territoryColors.length];
+  return pickColor(territory.colorHex, territory.ownerLabel, territoryColors);
 }
 
 // Vulnerable land pulses: one 1.2 s cycle, redrawn about 25 times a second
@@ -70,16 +65,6 @@ function pulseAlpha(now: number): number {
   const phase = (now % PULSE_CYCLE_MS) / PULSE_CYCLE_MS;
   const wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
   return 0.1 + 0.35 * wave; // 0.10 .. 0.45
-}
-
-function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => subscription.remove();
-  }, []);
-  return reduceMotion;
 }
 
 // A vulnerable territory: dashed edge and a pulsing fill. It has its own
@@ -192,16 +177,6 @@ function badgePosition(boundary: Point[]): Point {
   return best ?? centre;
 }
 
-// "ABDUL REHMAN" -> "AR", "kumail" -> "K": first letter of the first 2 words.
-function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter((word) => word.length > 0)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
-}
-
 function OwnerBadge({
   territory,
   color,
@@ -213,7 +188,7 @@ function OwnerBadge({
 }) {
   const isMine = territory.isMine === true;
   const name = territory.ownerLabel;
-  const isAnonymous = !name || name === 'Anonymous profile';
+  const isAnonymous = isAnonymousName(name);
   const initials = name ? initialsOf(name) : '';
   const pictureUrl = territory.ownerPictureUrl;
   return (
