@@ -24,3 +24,6 @@ public sealed record PublicRankEntry(int Rank, string Name, double Value, string
 public sealed record PublicSummaryResponse(
     int RunnersWithLand, int TerritoryCount, double TotalAreaSquareMeters, List<PublicRankEntry> TopByArea,
     DateTime? LastUpdatedUtc);
+
+// GET /api/public/health: {"status":"ok"}. No data, no database.
+public sealed record PublicHealthResponse(string Status);

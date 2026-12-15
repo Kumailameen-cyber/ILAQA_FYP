@@ -224,7 +224,7 @@ public class PublicApiTests
     // ---------- Slice 4: the controller's shape ----------
 
     [Fact]
-    public void PublicController_IsAnonymous_RateLimited_ReadOnly_AndHasOnlyTheThreeRoutes()
+    public void PublicController_IsAnonymous_RateLimited_ReadOnly_AndHasOnlyTheFourRoutes()
     {
         var type = typeof(PublicController);
 
@@ -239,7 +239,7 @@ public class PublicApiTests
             .ToList();
 
         Assert.Equal(
-            new[] { ("GET", "territories"), ("GET", "summary"), ("GET", "leaderboard") }.OrderBy(r => r.Item2),
+            new[] { ("GET", "territories"), ("GET", "summary"), ("GET", "leaderboard"), ("GET", "health") }.OrderBy(r => r.Item2),
             routes.Select(r => (r.Verbs, r.Template!)).OrderBy(r => r.Item2));
         Assert.Equal("api/public", type.GetCustomAttribute<RouteAttribute>()!.Template);
     }
@@ -440,5 +440,32 @@ public class PublicApiTests
         Assert.Equal(5, summary.TerritoryCount);
         Assert.Equal(1400.58, summary.TotalAreaSquareMeters);
         Assert.Equal(new[] { "Anonymous profile", "Ali" }, summary.TopByArea.Select(e => e.Name));
+    }
+
+    // ---------- Wake-up call: GET /api/public/health ----------
+
+    // The website calls this first so a scaled-to-zero API starts up. It must
+    // not touch the database (PublicService is never used), so the test builds
+    // the controller with no service at all.
+    [Fact]
+    public void Health_ReturnsStatusOk_WithoutUsingTheService()
+    {
+        var result = new PublicController(null!).GetHealth();
+
+        Assert.Equal("{\"status\":\"ok\"}", JsonSerializer.Serialize(result, Web));
+    }
+
+    [Fact]
+    public void HealthRoute_IsGetHealth_OnTheAnonymousRateLimitedController()
+    {
+        var action = typeof(PublicController).GetMethod("GetHealth")!;
+
+        Assert.Equal("health", action.GetCustomAttribute<HttpGetAttribute>()!.Template);
+        Assert.Empty(action.GetParameters());
+        // Policy and anonymous access come from the class (checked in the route test above).
+        Assert.NotNull(typeof(PublicController).GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.Equal(PublicRules.RateLimitPolicy,
+            typeof(PublicController).GetCustomAttribute<EnableRateLimitingAttribute>()!.PolicyName);
+        Assert.Null(action.GetCustomAttribute<DisableRateLimitingAttribute>());
     }
 }
