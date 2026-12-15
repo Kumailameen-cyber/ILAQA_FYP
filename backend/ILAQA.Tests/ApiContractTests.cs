@@ -123,8 +123,23 @@ public class ApiContractTests
     [Fact]
     public void MapTerritory() => AssertSameJson(
         new { TerritoryId = Id, AreaSquareMeters = 2.5, ColorHex = "#123456", OwnerLabel = "Anonymous profile",
-              IsMine = false, IsShielded = true, Boundary = new[] { new { Latitude = 24.86, Longitude = 67.0 } } },
+              IsMine = false, IsShielded = true, Boundary = new[] { new { Latitude = 24.86, Longitude = 67.0 } },
+              OwnerPictureUrl = (string?)null },
         new MapTerritoryDto(Id, 2.5, "#123456", "Anonymous profile", false, true, [new LatLng(24.86, 67.0)]));
+
+    // Additive field: every old key stays, ownerPictureUrl is new and may be null.
+    [Fact]
+    public void MapTerritory_SendsOwnerPictureUrl_WhenSet()
+    {
+        var dto = new MapTerritoryDto(Id, 2.5, "#123456", "Ali", false, true, [new LatLng(24.86, 67.0)])
+        {
+            OwnerPictureUrl = "https://x/p.jpg"
+        };
+        var json = JsonSerializer.SerializeToElement(dto, Web);
+
+        Assert.Equal("https://x/p.jpg", json.GetProperty("ownerPictureUrl").GetString());
+        Assert.Equal("Ali", json.GetProperty("ownerLabel").GetString());
+    }
 
     [Fact]
     public void Route() => AssertSameJson(

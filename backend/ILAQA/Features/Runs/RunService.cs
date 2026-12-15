@@ -416,7 +416,8 @@ public sealed class RunService(
                     // Only the owner columns the map needs (never password data).
                     Owner = new ApplicationUser
                     {
-                        Id = u.Id, UserName = u.UserName, DisplayName = u.DisplayName, IsProfilePublic = u.IsProfilePublic
+                        Id = u.Id, UserName = u.UserName, DisplayName = u.DisplayName, IsProfilePublic = u.IsProfilePublic,
+                        ProfilePictureUrl = u.ProfilePictureUrl
                     }
                 })
             .ToListAsync();
@@ -433,7 +434,8 @@ public sealed class RunService(
                 TerritoryDetectionService.IsShielded(row.Territory, now),
                 RunTerritoryDto.ToLatLngs(row.Territory.Boundary))
             {
-                Holes = RunTerritoryDto.HolesOf(row.Territory.Boundary)
+                Holes = RunTerritoryDto.HolesOf(row.Territory.Boundary),
+                OwnerPictureUrl = TerritoryDetectionService.OwnerPictureUrl(row.Owner, viewerUserId)
             })
             .ToList();
     }

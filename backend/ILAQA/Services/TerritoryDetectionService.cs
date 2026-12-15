@@ -1046,6 +1046,11 @@ public sealed class TerritoryDetectionService(GpsDistanceService gpsDistanceServ
         return OverlayNGRobust.Overlay(a, b, operation);
     }
 
+    // The owner's photo follows the same rule as the name: shown only on the
+    // viewer's own land or when the owner's profile is public.
+    public static string? OwnerPictureUrl(ApplicationUser owner, string viewerUserId) =>
+        owner.IsProfilePublic || owner.Id == viewerUserId ? owner.ProfilePictureUrl : null;
+
     // The name shown when a territory is tapped. Private runners appear
     // as "Anonymous profile" to everyone except themselves.
     public static string OwnerLabel(ApplicationUser owner, string viewerUserId)

@@ -1592,6 +1592,29 @@ namespace ILAQA.Tests
                 TerritoryDetectionService.OwnerLabel(owner, "owner"));
         }
 
+        // The owner's photo on the map follows the same privacy rule as the name.
+        [Theory]
+        [InlineData(true, "someone-else", "https://x/p.jpg")]
+        [InlineData(false, "owner", "https://x/p.jpg")]
+        [InlineData(false, "someone-else", null)]
+        public void OwnerPictureUrl_OnlyForCallerOrPublicOwner(bool isPublic, string viewer, string? expected)
+        {
+            var owner = new ApplicationUser
+            {
+                Id = "owner", IsProfilePublic = isPublic, ProfilePictureUrl = "https://x/p.jpg"
+            };
+
+            Assert.Equal(expected, TerritoryDetectionService.OwnerPictureUrl(owner, viewer));
+        }
+
+        [Fact]
+        public void OwnerPictureUrl_IsNullWhenOwnerHasNoPicture()
+        {
+            var owner = new ApplicationUser { Id = "owner", IsProfilePublic = true, ProfilePictureUrl = null };
+
+            Assert.Null(TerritoryDetectionService.OwnerPictureUrl(owner, "owner"));
+        }
+
         // =====================================================================
         // Feature 1: inactivity job (FR-19). Active territories whose 3-day
         // shield has ended become Vulnerable.
