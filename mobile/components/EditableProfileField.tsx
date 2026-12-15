@@ -12,6 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { colors, fonts, radius, text } from '../theme/tokens';
 
 type EditableProfileFieldProps = {
   value: string;
@@ -83,7 +84,7 @@ export default function EditableProfileField({
           multiline={multiline}
           textAlignVertical={multiline ? 'top' : 'center'}
           placeholder={placeholder}
-          placeholderTextColor="#777D77"
+          placeholderTextColor={colors.text3}
           editable={!saving}
           autoFocus
         />
@@ -101,7 +102,7 @@ export default function EditableProfileField({
             disabled={saving}
           >
             {saving ? (
-              <ActivityIndicator color="#0C0D0C" />
+              <ActivityIndicator color={colors.onVolt} />
             ) : (
               <Text style={styles.saveText}>SAVE</Text>
             )}
@@ -144,7 +145,7 @@ export default function EditableProfileField({
         <Ionicons
           name="pencil"
           size={18}
-          color="#C6FF35"
+          color={colors.volt}
         />
       </TouchableOpacity>
     </View>
@@ -164,12 +165,13 @@ const styles = StyleSheet.create({
     maxWidth: '75%',
   },
   nameText: {
-    color: '#FFFFFF',
-    fontSize: 25,
-    fontWeight: '900',
+    ...text.display,
+    fontSize: 34,
+    lineHeight: 38,
   },
   bioText: {
-    color: '#999E99',
+    ...text.body,
+    color: colors.text2,
     fontSize: 14,
     lineHeight: 22,
   },
@@ -183,19 +185,21 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   input: {
-    backgroundColor: '#121512',
+    backgroundColor: colors.ink,
     borderWidth: 1,
-    borderColor: '#C6FF35',
-    borderRadius: 8,
+    borderColor: colors.volt,
+    borderRadius: radius.input,
     padding: 14,
-    color: '#FFFFFF',
+    color: colors.chalk,
+    fontFamily: fonts.body,
     fontSize: 16,
   },
   multilineInput: {
     minHeight: 100,
   },
   counter: {
-    color: '#777D77',
+    color: colors.text3,
+    fontFamily: fonts.body,
     fontSize: 12,
     textAlign: 'right',
     marginTop: 6,
@@ -207,25 +211,26 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     flex: 1,
-    backgroundColor: '#C6FF35',
-    borderRadius: 8,
+    backgroundColor: colors.volt,
+    borderRadius: radius.buttonSmall,
     padding: 13,
     alignItems: 'center',
   },
   saveText: {
-    color: '#0C0D0C',
-    fontWeight: '900',
+    ...text.number,
+    color: colors.onVolt,
+    fontSize: 14,
   },
   cancelButton: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#555555',
-    borderRadius: 8,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.buttonSmall,
     padding: 13,
     alignItems: 'center',
   },
   cancelText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    ...text.number,
+    fontSize: 14,
   },
 });

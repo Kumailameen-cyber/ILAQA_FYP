@@ -6,10 +6,9 @@
 // hooks/useMapTerritories.
 
 import { useMemo, useState } from 'react';
-import { View, Pressable, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons } from '@expo/vector-icons';
 
 import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
@@ -19,12 +18,11 @@ import { useMyPicture } from '../hooks/useMyPicture';
 import { useNewLand } from '../hooks/useNewLand';
 import { RunStatus, useRunTracking } from '../hooks/useRunTracking';
 import { summarizeOwnLand } from '../services/runStats';
-import { colors, sizes } from '../theme/tokens';
+import { colors } from '../theme/tokens';
 
 type HomeScreenProps = {
   runnerId: string;
   displayName: string;
-  onLogout: () => void;
 };
 
 // The pill shows the real state only (no accuracy value is available).
@@ -40,7 +38,7 @@ function gpsPill(runStatus: RunStatus, hasLocation: boolean) {
     : { label: 'GPS unavailable', dotColor: colors.text3 };
 }
 
-export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
+export default function HomeScreen({ runnerId }: HomeScreenProps) {
   const { savedTerritories, loaded, refreshTerritories } =
     useMapTerritories(runnerId);
   const newLand = useNewLand(savedTerritories, loaded);
@@ -55,7 +53,7 @@ export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
         : savedTerritories,
     [savedTerritories, myPicture]
   );
-  const run = useRunTracking({ runnerId, refreshTerritories, onLogout });
+  const run = useRunTracking({ runnerId, refreshTerritories });
 
   // Measured heights of the floating header and panel.
   const insets = useSafeAreaInsets();
@@ -88,15 +86,6 @@ export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
         pointerEvents="box-none"
       >
         <Pill label={pill.label} dotColor={pill.dotColor} />
-
-        <Pressable
-          style={styles.iconButton}
-          onPress={run.confirmLogout}
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-        >
-          <Ionicons name="log-out-outline" size={22} color={colors.chalk} />
-        </Pressable>
       </View>
 
       <View
@@ -147,16 +136,5 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-  },
-  // Board .iconbtn.
-  iconButton: {
-    width: sizes.iconButton,
-    height: sizes.iconButton,
-    borderRadius: sizes.iconButton / 2,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

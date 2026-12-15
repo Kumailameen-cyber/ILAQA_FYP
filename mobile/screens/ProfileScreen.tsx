@@ -1,14 +1,15 @@
-// Profile tab: loads the runner's profile and shows it. Edits the display
-// name, bio and profile visibility here; the photo and account deletion
-// live in components/ProfilePhoto and components/DeleteAccount.
+// Profile tab (board 17): hero (avatar, name, rank chip, @username, bio), my
+// stats and account information. Edits the display name, bio and profile visibility
+// here; the photo and account deletion live in components/ProfilePhoto and
+// components/DeleteAccount. Sign out is the icon in the header.
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,8 +18,12 @@ import EditableProfileField from '../components/EditableProfileField';
 import ProfilePhoto from '../components/ProfilePhoto';
 import LoadingScreen from '../components/LoadingScreen';
 import DeleteAccount from '../components/DeleteAccount';
-import { MessagePopup, usePopup } from '../components/AppPopup';
+import AppPopup, { MessagePopup, usePopup } from '../components/AppPopup';
+import { Button, Card } from '../components/ui';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
+import { MyStats, formatActiveTime, formatKm, formatRank, formatRankValue } from '../services/ranks';
+import { getActiveRunId } from '../services/runStorage';
+import { colors, fonts, radius, sizes, text } from '../theme/tokens';
 
 type RunnerProfile = {
   id: string;
@@ -34,16 +39,21 @@ type RunnerProfile = {
 type ProfileScreenProps = {
   onDisplayNameUpdated: (newName: string) => void;
   onAccountDeleted: () => Promise<void>;
+  onLogout: () => void;
 };
 
 export default function ProfileScreen({
   onDisplayNameUpdated,
   onAccountDeleted,
+  onLogout,
 }: ProfileScreenProps) {
   const [profile, setProfile] = useState<RunnerProfile | null>(null);
+  const [stats, setStats] = useState<MyStats | null>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [savingVisibility, setSavingVisibility] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const { popup: notice, showPopup: showNotice, closePopup: closeNotice } =
     usePopup();
 
@@ -74,9 +84,27 @@ export default function ProfileScreen({
     }
   };
 
+  // My numbers. If this fails the tiles show dashes and a retry button.
+  const loadStats = useCallback(async () => {
+    setStatsFailed(false);
+    try {
+      const response = await authFetch('/api/stats/me');
+      if (!response.ok) {
+        console.log('ILAQA stats failed: HTTP', response.status);
+        setStatsFailed(true);
+        return;
+      }
+      setStats(await response.json());
+    } catch (err) {
+      console.log('ILAQA stats failed:', err);
+      setStatsFailed(true);
+    }
+  }, []);
+
   // Load once when the tab opens.
   useEffect(() => {
     loadProfile();
+    loadStats();
   }, []);
 
   // Saves name, bio or visibility; the screen updates after the server agrees.
@@ -132,6 +160,24 @@ export default function ProfileScreen({
     }
   };
 
+  // Signing out while a run is recording would leave its GPS running, so the
+  // run has to be finished on Home first.
+  const askSignOut = async () => {
+    try {
+      if (await getActiveRunId()) {
+        showNotice(
+          'warning',
+          'RUN IN PROGRESS',
+          'Finish your current run on the Home tab before signing out.'
+        );
+        return;
+      }
+    } catch {
+      // If the check fails, the confirmation below still protects the user.
+    }
+    setConfirmSignOut(true);
+  };
+
   if (loading) {
     return <LoadingScreen message="Loading profile…" />;
   }
@@ -139,13 +185,16 @@ export default function ProfileScreen({
   if (error || !profile) {
     return (
       <View style={styles.center}>
-        <Ionicons name="alert-circle-outline" size={40} color="#FF7777" />
+        <Ionicons name="alert-circle-outline" size={40} color={colors.danger} />
 
         <Text style={styles.errorText}>{error || 'Profile not found.'}</Text>
 
-        <TouchableOpacity onPress={loadProfile} style={styles.retryButton}>
-          <Text style={styles.retryText}>TRY AGAIN</Text>
-        </TouchableOpacity>
+        <Button
+          label="TRY AGAIN"
+          variant="secondary"
+          onPress={loadProfile}
+          style={styles.retryButton}
+        />
       </View>
     );
   }
@@ -156,10 +205,19 @@ export default function ProfileScreen({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.heading}>MY PROFILE</Text>
+        {/* Hero: no card around it. */}
+        <View style={styles.hero}>
+          <Pressable
+            style={styles.signOut}
+            onPress={askSignOut}
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+          >
+            <Ionicons name="log-out-outline" size={22} color={colors.chalk} />
+          </Pressable>
 
-        <View style={styles.profileCard}>
           <ProfilePhoto
+            name={profile.displayName}
             pictureUrl={profile.profilePictureUrl}
             onPictureChanged={(pictureUrl) =>
               setProfile((current) =>
@@ -177,7 +235,18 @@ export default function ProfileScreen({
             onSave={(displayName) => updateProfile({ displayName })}
           />
 
-          <Text style={styles.username}>@{profile.username}</Text>
+          <View style={styles.handleRow}>
+            <Text style={styles.username} numberOfLines={1}>
+              @{profile.username}
+            </Text>
+            {stats?.areaRank != null && (
+              <View style={styles.rankChip}>
+                <Text style={styles.rankChipText} numberOfLines={1}>
+                  {formatRank(stats.areaRank)} IN KARACHI
+                </Text>
+              </View>
+            )}
+          </View>
 
           <EditableProfileField
             value={profile.bio ?? ''}
@@ -188,11 +257,40 @@ export default function ProfileScreen({
           />
         </View>
 
+        {/* Stats: always shown; dashes if they could not be loaded. */}
+        <View style={styles.bigRow}>
+          <BigTile
+            label="LAND"
+            value={stats ? formatRankValue('area', stats.totalAreaSquareMeters) : '—'}
+            accent
+          />
+          <BigTile label="DISTANCE" value={stats ? formatKm(stats.totalDistanceMeters) : '—'} />
+        </View>
+        <View style={styles.gridRow}>
+          <Stat label="TERRITORIES" value={stats ? String(stats.territoryCount) : '—'} />
+          <Stat label="RUNS" value={stats ? String(stats.completedRuns) : '—'} />
+          <Stat label="ACTIVE TIME" value={stats ? formatActiveTime(stats.totalActiveSeconds) : '—'} />
+        </View>
+        <View style={styles.gridRow}>
+          <Stat label="SHIELDED" value={stats ? String(stats.shieldedCount) : '—'} />
+          <Stat label="OPEN" value={stats ? String(stats.vulnerableCount) : '—'} />
+          <Stat label="AREA RANK" value={stats ? formatRank(stats.areaRank) : '—'} />
+        </View>
+
+        {statsFailed && (
+          <View style={styles.statsError}>
+            <Text style={styles.statsErrorText}>Couldn&apos;t load stats.</Text>
+            <Button label="RETRY" variant="secondary" small onPress={loadStats} />
+          </View>
+        )}
+
         <Text style={styles.sectionTitle}>ACCOUNT INFORMATION</Text>
 
-        <View style={styles.infoCard}>
+        <Card style={styles.infoCard}>
           <Text style={styles.label}>EMAIL</Text>
-          <Text style={styles.value}>{profile.email}</Text>
+          <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {profile.email}
+          </Text>
 
           <View style={styles.divider} />
 
@@ -208,20 +306,20 @@ export default function ProfileScreen({
               value={profile.isProfilePublic}
               onValueChange={changeProfileVisibility}
               disabled={savingVisibility}
-              trackColor={{ false: '#444944', true: '#8CB52A' }}
-              thumbColor={profile.isProfilePublic ? '#C6FF35' : '#BBBBBB'}
+              trackColor={{ false: colors.borderSubtle, true: colors.forest }}
+              thumbColor={profile.isProfilePublic ? colors.volt : colors.text2}
             />
           </View>
 
           <View style={styles.divider} />
 
           <Text style={styles.label}>MEMBER SINCE</Text>
-          <Text style={styles.value}>
+          <Text style={[styles.value, styles.lastValue]}>
             {profile.createdAt
               ? new Date(profile.createdAt).toLocaleDateString()
               : 'Unknown'}
           </Text>
-        </View>
+        </Card>
 
         <DeleteAccount
           onAccountDeleted={onAccountDeleted}
@@ -230,73 +328,194 @@ export default function ProfileScreen({
       </ScrollView>
 
       <MessagePopup popup={notice} onClose={closeNotice} />
+
+      <AppPopup
+        visible={confirmSignOut}
+        type="confirm"
+        title="SIGN OUT?"
+        message="Do you want to sign out of ILAQA?"
+        confirmText="SIGN OUT"
+        cancelText="CANCEL"
+        onClose={() => setConfirmSignOut(false)}
+        onConfirm={() => {
+          setConfirmSignOut(false);
+          onLogout();
+        }}
+      />
     </SafeAreaView>
+  );
+}
+
+// The two big tiles (land, distance).
+function BigTile({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <View style={styles.bigTile}>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text
+        style={[styles.bigValue, accent && { color: colors.volt }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+      >
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {value}
+      </Text>
+      <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {label}
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
   },
   content: {
-    padding: 24,
+    padding: sizes.screenPadding,
     paddingBottom: 40,
   },
   center: {
     flex: 1,
-    backgroundColor: '#0C0D0C',
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
-  heading: {
-    color: '#C6FF35',
-    fontSize: 26,
-    fontWeight: '900',
-    letterSpacing: 2,
-    marginBottom: 25,
-  },
-  profileCard: {
-    backgroundColor: '#1C1E1C',
-    borderRadius: 16,
-    padding: 25,
+  // Hero: centred on the page background, sign-out icon top right.
+  hero: {
     alignItems: 'center',
+    marginBottom: 24,
+  },
+  signOut: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    zIndex: 1,
+    width: sizes.iconButton,
+    height: sizes.iconButton,
+    borderRadius: sizes.iconButton / 2,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#303330',
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  handleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 6,
   },
   username: {
-    color: '#C6FF35',
-    fontSize: 14,
-    marginTop: 8,
+    fontFamily: fonts.bodySemi,
+    fontSize: 15,
+    color: colors.text2,
   },
-  sectionTitle: {
-    color: '#999E99',
+  rankChip: {
+    backgroundColor: colors.volt,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  rankChipText: {
+    ...text.number,
+    color: colors.onVolt,
     fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    marginTop: 30,
+    letterSpacing: 0.6,
+  },
+  bigRow: {
+    flexDirection: 'row',
+    gap: 12,
     marginBottom: 12,
   },
+  bigTile: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+  },
+  bigValue: {
+    ...text.number,
+    fontSize: 32,
+    lineHeight: 38,
+    marginTop: 6,
+  },
+  gridRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  statsError: {
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
+  },
+  statsErrorText: {
+    ...text.body,
+    fontSize: 13,
+    color: colors.text2,
+  },
+  sectionTitle: {
+    ...text.caption,
+    marginTop: 28,
+    marginBottom: 12,
+  },
+  stat: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
+  },
+  statValue: {
+    ...text.number,
+    width: '100%',
+    textAlign: 'center',
+    fontSize: 17,
+    marginBottom: 4,
+  },
+  statLabel: {
+    ...text.caption,
+    width: '100%',
+    textAlign: 'center',
+    fontSize: 10,
+  },
   infoCard: {
-    backgroundColor: '#1C1E1C',
-    borderRadius: 12,
     padding: 20,
   },
   label: {
-    color: '#777D77',
-    fontSize: 11,
-    fontWeight: '800',
-    marginBottom: 7,
+    ...text.caption,
+    marginBottom: 6,
   },
   value: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    ...text.body,
     marginBottom: 12,
+  },
+  lastValue: {
+    marginBottom: 0,
   },
   divider: {
     height: 1,
-    backgroundColor: '#303330',
+    backgroundColor: colors.borderSubtle,
     marginVertical: 12,
   },
   visibilityRow: {
@@ -309,14 +528,11 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     marginTop: 20,
-    padding: 15,
-  },
-  retryText: {
-    color: '#C6FF35',
-    fontWeight: '800',
+    alignSelf: 'stretch',
   },
   errorText: {
-    color: '#FF7777',
+    ...text.body,
+    color: colors.danger,
     textAlign: 'center',
     marginTop: 12,
   },

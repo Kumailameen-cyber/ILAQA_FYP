@@ -14,17 +14,23 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AppPopup, { PopupMessage } from './AppPopup';
+import RunnerAvatar from './RunnerAvatar';
+import { colors } from '../theme/tokens';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+const AVATAR_SIZE = 96;
 
 type ProfilePhotoProps = {
+  // Display name, for the initials shown when there is no photo.
+  name: string;
   pictureUrl: string | null;
   onPictureChanged: (pictureUrl: string | null) => void;
   showNotice: (type: PopupMessage['type'], title: string, message: string) => void;
 };
 
 export default function ProfilePhoto({
+  name,
   pictureUrl,
   onPictureChanged,
   showNotice,
@@ -147,17 +153,16 @@ export default function ProfilePhoto({
         disabled={uploadingPicture}
         accessibilityLabel="Change profile picture"
       >
-        {uploadingPicture ? (
-          <ActivityIndicator size="large" color="#C6FF35" />
-        ) : pictureUrl ? (
-          <Image source={{ uri: pictureUrl }} style={styles.profileImage} />
-        ) : (
-          <Ionicons name="person" size={40} color="#C6FF35" />
-        )}
+        {/* My photo (or initials) with the crown, in the Ranks badge style. */}
+        <RunnerAvatar name={name} isMine pictureUrl={pictureUrl} size={AVATAR_SIZE} crown />
 
-        {!uploadingPicture && (
+        {uploadingPicture ? (
+          <View style={styles.uploading}>
+            <ActivityIndicator size="large" color={colors.volt} />
+          </View>
+        ) : (
           <View style={styles.cameraBadge}>
-            <Ionicons name="camera" size={15} color="#0C0D0C" />
+            <Ionicons name="camera" size={15} color={colors.onVolt} />
           </View>
         )}
       </TouchableOpacity>
@@ -317,20 +322,19 @@ export default function ProfilePhoto({
 }
 
 const styles = StyleSheet.create({
+  // The top margin leaves room for the crown above the avatar.
   avatar: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: '#303830',
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    marginTop: Math.round(AVATAR_SIZE * 0.45),
     marginBottom: 15,
-    position: 'relative',
   },
-  profileImage: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+  uploading: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: AVATAR_SIZE / 2,
+    backgroundColor: colors.scrim,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cameraBadge: {
     position: 'absolute',
@@ -339,11 +343,11 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#C6FF35',
+    backgroundColor: colors.volt,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#1C1E1C',
+    borderColor: colors.surface,
   },
   photoViewer: {
     flex: 1,

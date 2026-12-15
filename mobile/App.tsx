@@ -141,7 +141,6 @@ function AppContent() {
             <HomeScreen
               runnerId={runner.id}
               displayName={runner.displayName}
-              onLogout={handleLogout}
             />
           ) : activeTab === 'ranks' ? (
             <RanksScreen runnerId={runner.id} />
@@ -153,6 +152,7 @@ function AppContent() {
                 );
               }}
               onAccountDeleted={handleAccountDeleted}
+              onLogout={handleLogout}
             />
           ) : (
             <View style={styles.comingSoonContainer}>
