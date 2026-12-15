@@ -26,6 +26,8 @@ export type ConfirmedTerritory = {
   // From GET /api/runs/territories (map view).
   colorHex?: string;
   ownerLabel?: string;
+  // Owner's profile picture (not sent by the server yet); shown in the map badge.
+  ownerPictureUrl?: string;
   isMine?: boolean;
   isShielded?: boolean;
 };

@@ -5,7 +5,7 @@
 // lives in hooks/useRunTracking and the map territories in
 // hooks/useMapTerritories.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -15,6 +15,7 @@ import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
 import { Pill } from '../components/ui';
 import { useMapTerritories } from '../hooks/useMapTerritories';
+import { useMyPicture } from '../hooks/useMyPicture';
 import { useNewLand } from '../hooks/useNewLand';
 import { RunStatus, useRunTracking } from '../hooks/useRunTracking';
 import { summarizeOwnLand } from '../services/runStats';
@@ -43,6 +44,17 @@ export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
   const { savedTerritories, loaded, refreshTerritories } =
     useMapTerritories(runnerId);
   const newLand = useNewLand(savedTerritories, loaded);
+  // My own land shows my profile picture on its badge; rivals are unchanged.
+  const myPicture = useMyPicture(runnerId);
+  const mapTerritories = useMemo(
+    () =>
+      myPicture
+        ? savedTerritories.map((territory) =>
+            territory.isMine ? { ...territory, ownerPictureUrl: myPicture } : territory
+          )
+        : savedTerritories,
+    [savedTerritories, myPicture]
+  );
   const run = useRunTracking({ runnerId, refreshTerritories, onLogout });
 
   // Measured heights of the floating header and panel.
@@ -61,7 +73,7 @@ export default function HomeScreen({ runnerId, onLogout }: HomeScreenProps) {
         mapRef={run.mapRef}
         location={run.location}
         routeSegments={run.routeSegments}
-        territories={savedTerritories}
+        territories={mapTerritories}
         loading={run.loading}
         onRecenter={run.recenterMap}
         highlightIds={newLand.highlightIds}

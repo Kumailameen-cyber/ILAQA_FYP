@@ -33,7 +33,6 @@ export function useMapTerritories(runnerId: string) {
         if (mounted) {
           setSavedTerritories(territories);
           setLoaded(true);
-          console.log('ILAQA MAP TERRITORIES:', territories.length);
         }
       } catch (error) {
         console.log('Territory refresh failed:', error);

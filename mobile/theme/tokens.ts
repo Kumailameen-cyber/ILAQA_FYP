@@ -34,6 +34,19 @@ export const fonts = {
   bodyBold: 'Inter_700Bold',
 } as const;
 
+// Territory colours for other runners: deep, rich tones that read well on the
+// dark map. My own land is volt. Not danger/warning/success (those mean state).
+export const territoryColors = [
+  '#4DA3FF', // electric blue
+  '#9B7BFF', // violet
+  '#FF4FB8', // magenta
+  '#3EE0E0', // cyan
+  '#FF8A3D', // tangerine
+  '#FF5C8A', // rose
+  '#7CC8FF', // sky
+  '#C49BFF', // lilac
+] as const;
+
 export const radius = {
   button: 12,
   buttonSmall: 10,
