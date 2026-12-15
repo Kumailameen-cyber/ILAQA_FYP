@@ -1,7 +1,9 @@
 
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import "leaflet/dist/leaflet.css";
 
 const navigation = [
   { id: "home", label: "Home" },
@@ -18,6 +20,7 @@ const navigation = [
 // the page shows loading / waking-up messages, never made-up numbers.
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const REFRESH_MS = 60000;
+const KARACHI_CENTER = [24.8607, 67.0011];
 // The API scales to zero, so the first request after a quiet time can be slow.
 const REQUEST_TIMEOUT_MS = 20000;
 // Wait before retry 1, retry 2; every later retry waits RETRY_LATER_MS.
@@ -83,56 +86,62 @@ function formatArea(squareMeters) {
     : `${(squareMeters / 1000000).toFixed(2)} km²`;
 }
 
-// Draws the real territories (outer edge, holes cut out, owner colour).
-// No map library: longitude/latitude are projected to a flat picture.
-function TerritoryMap({ territories }) {
-  const points = territories.flatMap((t) => t.boundary);
-  if (points.length === 0) {
-    return <div className="map-empty">No territories have been claimed yet.</div>;
-  }
+// Leaflet needs the browser, so the map is loaded on the client only.
+// Dark CARTO tiles, one polygon per territory in the owner's colour (25% fill,
+// 2 px edge), holes cut out, popup with owner, area and the shield tag.
+const TerritoryMap = dynamic(
+  async () => {
+    const { MapContainer, TileLayer, Polygon, Popup, useMap } = await import("react-leaflet");
 
-  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
-  for (const p of points) {
-    minLat = Math.min(minLat, p.latitude);
-    maxLat = Math.max(maxLat, p.latitude);
-    minLng = Math.min(minLng, p.longitude);
-    maxLng = Math.max(maxLng, p.longitude);
-  }
-  const squeeze = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-  const width = (maxLng - minLng) * squeeze;
-  const height = maxLat - minLat;
-  const pad = Math.max(width, height, 0.001) * 0.05;
+    // Zooms to the territories whenever the list changes.
+    function FitBounds({ territories }) {
+      const map = useMap();
+      useEffect(() => {
+        const points = territories.flatMap((t) =>
+          t.boundary.map((p) => [p.latitude, p.longitude])
+        );
+        if (points.length > 0) map.fitBounds(points, { padding: [30, 30], maxZoom: 17 });
+      }, [territories, map]);
+      return null;
+    }
 
-  const ring = (ringPoints) =>
-    ringPoints
-      .map((p, i) => `${i === 0 ? "M" : "L"}${(p.longitude - minLng) * squeeze} ${maxLat - p.latitude}`)
-      .join(" ") + " Z";
+    const toRing = (ring) => ring.map((p) => [p.latitude, p.longitude]);
 
-  return (
-    <svg
-      viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`}
-      role="img"
-      aria-label="Karachi territories"
-      style={{ display: "block", width: "100%", height: "auto", maxHeight: 420, background: "#121615" }}
-    >
-      {territories.map((t, index) => (
-        <path
-          key={index}
-          d={[t.boundary, ...(t.holes || [])].map(ring).join(" ")}
-          fillRule="evenodd"
-          fill={t.colorHex}
-          fillOpacity={0.45}
-          stroke={t.colorHex}
-          strokeWidth={t.isShielded ? 2 : 1}
-          strokeDasharray={t.isShielded ? undefined : "4 3"}
-          vectorEffect="non-scaling-stroke"
+    return function LeafletTerritoryMap({ territories }) {
+      return (
+        <MapContainer
+          center={KARACHI_CENTER}
+          zoom={11}
+          className="territory-map"
+          aria-label="Karachi territories"
         >
-          <title>{`${t.ownerLabel} · ${formatArea(t.areaSquareMeters)}${t.isShielded ? " · shielded" : " · vulnerable"}`}</title>
-        </path>
-      ))}
-    </svg>
-  );
-}
+          <TileLayer
+            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+            subdomains="abcd"
+            maxZoom={19}
+          />
+          {territories.map((t, index) => (
+            <Polygon
+              key={index}
+              positions={[toRing(t.boundary), ...(t.holes || []).map(toRing)]}
+              pathOptions={{ color: t.colorHex, weight: 2, fillColor: t.colorHex, fillOpacity: 0.25 }}
+            >
+              <Popup>
+                <strong>{t.ownerLabel}</strong>
+                <br />
+                {formatArea(t.areaSquareMeters)}
+                {t.isShielded && <span className="shield-tag">Shielded</span>}
+              </Popup>
+            </Polygon>
+          ))}
+          <FitBounds territories={territories} />
+        </MapContainer>
+      );
+    };
+  },
+  { ssr: false, loading: () => <div className="live-status">Loading map…</div> }
+);
 
 // Loads something from the API, then again every minute. If a request fails
 // (the API is waking up) it retries after 5 s, 10 s, then every 30 s, and
@@ -508,7 +517,11 @@ export default function Home() {
 
               {live ? (
                 <>
-                  <TerritoryMap territories={live.territories} />
+                  {live.territories.length === 0 ? (
+                    <div className="map-empty">No territories have been claimed yet.</div>
+                  ) : (
+                    <TerritoryMap territories={live.territories} />
+                  )}
                   <p className="map-totals">
                     {live.summary.territoryCount} territories ·{" "}
                     {live.summary.runnersWithLand} runners ·{" "}

@@ -1031,3 +1031,22 @@ th {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
 }
+
+/* Leaflet map */
+.territory-map {
+  height: 420px;
+  width: 100%;
+  background: #121615;
+}
+
+.shield-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  background: #c8ff42;
+  color: #0a0d0c;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
