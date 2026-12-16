@@ -204,11 +204,14 @@ const TerritoryMap = dynamic(
 
     function TerritoryPopup({ t }) {
       return (
-        <Popup>
-          <strong>{t.ownerLabel}</strong>
-          <br />
-          {formatArea(t.areaSquareMeters)}
-          {t.isShielded && <span className="shield-tag">Shielded</span>}
+        <Popup className="territory-popup">
+          <div className="popup-body" style={{ borderLeftColor: t.colorHex }}>
+            <strong className="popup-owner">{t.ownerLabel}</strong>
+            <span className="popup-area">{formatArea(t.areaSquareMeters)}</span>
+            <span className={`popup-chip ${t.isShielded ? "shielded" : "vulnerable"}`}>
+              {t.isShielded ? "SHIELDED" : "VULNERABLE"}
+            </span>
+          </div>
         </Popup>
       );
     }
