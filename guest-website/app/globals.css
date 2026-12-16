@@ -1049,3 +1049,36 @@ th {
   font-weight: 800;
   text-transform: uppercase;
 }
+
+/* Owner badge at the centre of each territory */
+.owner-badge-wrap {
+  background: none;
+  border: 0;
+}
+
+.owner-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: #0a0d0c;
+  color: #f5f8f2;
+  border: 2px solid;
+  border-radius: 50%;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.owner-crown {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #c8ff42;
+  font-size: 13px;
+  line-height: 1;
+}
