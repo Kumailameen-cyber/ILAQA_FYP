@@ -104,15 +104,18 @@ const TerritoryMap = dynamic(
   async () => {
     const { MapContainer, TileLayer, Polygon, Popup, useMap } = await import("react-leaflet");
 
-    // Zooms to the territories whenever the list changes.
+    // Zooms to all territories once, when the map first shows them. The
+    // minute refresh does not move the map again, so a visitor's own zoom and
+    // position are kept. With no territories the map stays on Karachi.
     function FitBounds({ territories }) {
       const map = useMap();
       useEffect(() => {
         const points = territories.flatMap((t) =>
           t.boundary.map((p) => [p.latitude, p.longitude])
         );
-        if (points.length > 0) map.fitBounds(points, { padding: [30, 30], maxZoom: 17 });
-      }, [territories, map]);
+        if (points.length > 0) map.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [map]);
       return null;
     }
 
@@ -123,14 +126,18 @@ const TerritoryMap = dynamic(
         <MapContainer
           center={KARACHI_CENTER}
           zoom={11}
+          maxZoom={16}
           className="territory-map"
           aria-label="Karachi territories"
         >
           <TileLayer
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            subdomains="abcd"
-            maxZoom={19}
+            url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+            attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+            maxZoom={16}
+          />
+          <TileLayer
+            url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+            maxZoom={16}
           />
           {territories.map((t, index) => (
             <Polygon
@@ -534,26 +541,30 @@ export default function Home() {
 
               {live ? (
                 <>
-                  {live.territories.length === 0 ? (
-                    <div className="map-empty">No territories have been claimed yet.</div>
-                  ) : (
-                    <TerritoryMap territories={live.territories} />
-                  )}
-                  <p className="map-totals">
-                    {live.summary.territoryCount} territories ·{" "}
-                    {live.summary.runnersWithLand} runners ·{" "}
-                    {formatArea(live.summary.totalAreaSquareMeters)}
-                  </p>
-                  <p className="map-updated">
-                    {formatUpdated(live.summary.lastUpdatedUtc, now)}
-                  </p>
+                  <TerritoryMap territories={live.territories} />
                 </>
               ) : (
                 <LiveStatus waking={mapWaking} />
               )}
 
-              <div className="map-overlay">
-                EXPLORE THE STREETS <Arrow />
+              <div className="map-footer">
+                <div>
+                  {live && (
+                    <>
+                      <p className="map-totals">
+                        {live.summary.territoryCount} territories ·{" "}
+                        {live.summary.runnersWithLand} runners ·{" "}
+                        {formatArea(live.summary.totalAreaSquareMeters)}
+                      </p>
+                      <p className="map-updated">
+                        {formatUpdated(live.summary.lastUpdatedUtc, now)}
+                      </p>
+                    </>
+                  )}
+                </div>
+                <div className="map-overlay">
+                  EXPLORE THE STREETS <Arrow />
+                </div>
               </div>
             </div>
           </div>

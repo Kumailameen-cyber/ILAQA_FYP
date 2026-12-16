@@ -616,10 +616,16 @@ th {
   color: var(--lime);
 }
 
+.map-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 16px 20px;
+}
+
 .map-overlay {
-  position: absolute;
-  bottom: 20px;
-  left: 20px;
   padding: 12px;
   color: var(--lime);
   background: #09120ee8;
@@ -987,20 +993,13 @@ th {
 .map-totals,
 .map-updated {
   margin: 0;
-  padding: 12px 20px 0;
   color: var(--muted);
   font-size: 12px;
 }
 
 .map-updated {
-  padding-bottom: 16px;
+  margin-top: 4px;
   color: var(--lime);
-}
-
-.map-empty {
-  padding: 60px 20px;
-  text-align: center;
-  color: var(--muted);
 }
 
 /* Loading / waking-up state shown instead of data (never fake numbers). */
