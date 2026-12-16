@@ -1038,18 +1038,6 @@ th {
   background: #121615;
 }
 
-.shield-tag {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 6px;
-  background: #c8ff42;
-  color: #0a0d0c;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
 /* Owner badge at the centre of each territory */
 .owner-badge-wrap {
   background: none;
@@ -1081,4 +1069,70 @@ th {
   color: #c8ff42;
   font-size: 13px;
   line-height: 1;
+}
+
+/* Territory popup (Leaflet) in the site's dark style */
+.territory-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  background: #141b18;
+  color: #f5f8f2;
+  border: 1px solid #2c3932;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.territory-popup .leaflet-popup-content {
+  margin: 0;
+  font-family: "DM Sans", sans-serif;
+}
+
+.territory-popup .leaflet-popup-tip {
+  background: #141b18;
+  border: 1px solid #2c3932;
+}
+
+.territory-popup a.leaflet-popup-close-button {
+  color: #a2aaa4;
+}
+
+.popup-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 150px;
+  padding: 12px 28px 12px 14px;
+  border-left: 5px solid;
+}
+
+.popup-owner {
+  color: #c8ff42;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.popup-area {
+  font-size: 13px;
+}
+
+.popup-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.popup-chip.shielded {
+  background: #c8ff42;
+  color: #0a0d0c;
+}
+
+.popup-chip.vulnerable {
+  background: transparent;
+  color: #ffb454;
+  border: 1px solid #ffb454;
 }
