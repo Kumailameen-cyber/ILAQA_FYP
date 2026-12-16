@@ -97,12 +97,77 @@ function formatArea(squareMeters) {
     : `${(squareMeters / 1000000).toFixed(2)} km²`;
 }
 
+const ANONYMOUS_LABEL = "Anonymous profile";
+
+// "ABDUL REHMAN" -> "AR": first letter of the first two words, at most 2.
+function ownerInitials(label) {
+  return label
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
+}
+
+// Where a territory's badge goes: the middle of the shape, or, when that spot
+// is outside the land (L or U shapes, holes), the middle of the widest stretch
+// of land on the same east-west line. Returns [latitude, longitude].
+function badgePoint(territory) {
+  const rings = [territory.boundary, ...(territory.holes || [])];
+  const outer = territory.boundary;
+
+  // Area-weighted centre of the outer edge (flat degrees are fine at this size).
+  let area = 0, cx = 0, cy = 0;
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i], b = outer[(i + 1) % outer.length];
+    const cross = a.longitude * b.latitude - b.longitude * a.latitude;
+    area += cross;
+    cx += (a.longitude + b.longitude) * cross;
+    cy += (a.latitude + b.latitude) * cross;
+  }
+  if (area === 0) return [outer[0].latitude, outer[0].longitude];
+  const lng = cx / (3 * area);
+  const lat = cy / (3 * area);
+
+  // Where the line at this latitude crosses an edge (holes included).
+  const crossings = [];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      if ((a.latitude > lat) !== (b.latitude > lat)) {
+        crossings.push(
+          a.longitude + ((lat - a.latitude) / (b.latitude - a.latitude)) * (b.longitude - a.longitude)
+        );
+      }
+    }
+  }
+  crossings.sort((x, y) => x - y);
+
+  // Pairs of crossings are the stretches of land. Keep the centre if it is on
+  // land, otherwise use the middle of the widest stretch.
+  let widest = null;
+  for (let i = 0; i + 1 < crossings.length; i += 2) {
+    const from = crossings[i], to = crossings[i + 1];
+    if (lng >= from && lng <= to) return [lat, lng];
+    if (!widest || to - from > widest.to - widest.from) widest = { from, to };
+  }
+  return widest ? [lat, (widest.from + widest.to) / 2] : [outer[0].latitude, outer[0].longitude];
+}
+
+const PERSON_ICON =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">' +
+  '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg>';
+
+const escapeHtml = (text) =>
+  text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
 // Leaflet needs the browser, so the map is loaded on the client only.
-// Dark CARTO tiles, one polygon per territory in the owner's colour (25% fill,
+// Dark Esri tiles, one polygon per territory in the owner's colour (25% fill,
 // 2 px edge), holes cut out, popup with owner, area and the shield tag.
 const TerritoryMap = dynamic(
   async () => {
-    const { MapContainer, TileLayer, Polygon, Popup, useMap } = await import("react-leaflet");
+    const { MapContainer, TileLayer, Polygon, Marker, Popup, useMap } = await import("react-leaflet");
+    const { divIcon } = await import("leaflet");
 
     // Zooms to all territories once, when the map first shows them. The
     // minute refresh does not move the map again, so a visitor's own zoom and
@@ -120,6 +185,33 @@ const TerritoryMap = dynamic(
     }
 
     const toRing = (ring) => ring.map((p) => [p.latitude, p.longitude]);
+
+    // Round badge with a crown above: owner initials, or a person icon for
+    // "Anonymous profile". The border is the owner's colour.
+    function ownerIcon(t) {
+      const inside =
+        t.ownerLabel === ANONYMOUS_LABEL ? PERSON_ICON : escapeHtml(ownerInitials(t.ownerLabel));
+      return divIcon({
+        className: "owner-badge-wrap",
+        html:
+          `<div class="owner-badge" style="border-color:${escapeHtml(t.colorHex)}">` +
+          `<span class="owner-crown" aria-hidden="true">♛</span>${inside}</div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+        popupAnchor: [0, -20],
+      });
+    }
+
+    function TerritoryPopup({ t }) {
+      return (
+        <Popup>
+          <strong>{t.ownerLabel}</strong>
+          <br />
+          {formatArea(t.areaSquareMeters)}
+          {t.isShielded && <span className="shield-tag">Shielded</span>}
+        </Popup>
+      );
+    }
 
     return function LeafletTerritoryMap({ territories }) {
       return (
@@ -145,13 +237,13 @@ const TerritoryMap = dynamic(
               positions={[toRing(t.boundary), ...(t.holes || []).map(toRing)]}
               pathOptions={{ color: t.colorHex, weight: 2, fillColor: t.colorHex, fillOpacity: 0.25 }}
             >
-              <Popup>
-                <strong>{t.ownerLabel}</strong>
-                <br />
-                {formatArea(t.areaSquareMeters)}
-                {t.isShielded && <span className="shield-tag">Shielded</span>}
-              </Popup>
+              <TerritoryPopup t={t} />
             </Polygon>
+          ))}
+          {territories.map((t, index) => (
+            <Marker key={`badge-${index}`} position={badgePoint(t)} icon={ownerIcon(t)}>
+              <TerritoryPopup t={t} />
+            </Marker>
           ))}
           <FitBounds territories={territories} />
         </MapContainer>
