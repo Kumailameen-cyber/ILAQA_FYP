@@ -1,0 +1,66 @@
+# Ships mobile JS/UI changes to the installed ILAQA app over the air
+# (EAS Update, channel "preview") whenever mobile/** changes on main.
+# Native changes (new native package, app.json, permissions, icon, splash)
+# need a version bump and a new APK instead - see CLAUDE.md.
+name: Mobile OTA update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time; a newer push waits instead of cancelling a publish.
+concurrency:
+  group: mobile-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check that EXPO_TOKEN is set
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "The EXPO_TOKEN secret is missing (repo Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Safety gate: if either check fails the job stops here and nothing
+      # is published.
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Mobile tests
+        run: node --experimental-strip-types --test "tests/*.test.ts"
+
+      # --environment loads EAS "preview" variables by name only; values are
+      # never echoed. --channel picks the EAS branch, --auto only sets the
+      # update message from the commit.
+      - name: Publish update to the preview channel
+        run: eas update --channel preview --environment preview --auto --non-interactive

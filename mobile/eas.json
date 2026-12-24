@@ -15,6 +15,7 @@
     },
     "preview": {
       "distribution": "internal",
+      "autoIncrement": true,
       "channel": "preview"
     },
     "production": {
