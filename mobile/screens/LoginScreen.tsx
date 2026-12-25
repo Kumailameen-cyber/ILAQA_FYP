@@ -184,7 +184,7 @@ export default function LoginScreen({
           <Text style={authStyles.accent}>back.</Text>
         </Text>
         <Text style={[authStyles.subtitle, styles.subtitle]}>
-          Log in to continue your run.
+          Log in to continue your run (OTA test).
         </Text>
 
         <View style={styles.fields}>
