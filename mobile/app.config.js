@@ -4,9 +4,17 @@ require('dotenv').config({ quiet: true });
 module.exports = ({ config }) => {
   const googleMapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
 
+  // The key is only needed to build the native app. `eas update` (and the
+  // GitHub Action) only reads this config and cannot see EAS "sensitive"
+  // variables, so stop only when EAS is building; otherwise warn and go on.
   if (!googleMapsApiKey) {
-    throw new Error(
-      'GOOGLE_MAPS_API_KEY is missing. Check your mobile/.env file.'
+    if (process.env.EAS_BUILD === 'true') {
+      throw new Error(
+        'GOOGLE_MAPS_API_KEY is missing from the EAS environment.'
+      );
+    }
+    console.warn(
+      'GOOGLE_MAPS_API_KEY is not set (check mobile/.env for a local build). Continuing without it.'
     );
   }
 
@@ -34,9 +42,9 @@ module.exports = ({ config }) => {
 
       [
         'react-native-maps',
-        {
-          androidGoogleMapsApiKey: googleMapsApiKey,
-        },
+        googleMapsApiKey
+          ? { androidGoogleMapsApiKey: googleMapsApiKey }
+          : {},
       ],
     ],
   };
