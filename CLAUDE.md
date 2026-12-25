@@ -37,6 +37,7 @@ The full shared history lives in `docs/status-board.md` (local only, git-ignored
 - Never read or print `.env`, `env.local`, `appsettings.Development.json` or keys.
 - Never commit: `.agents/`, `.claude/`, `skills-lock.json`, `mobile/env.local`, `backend/ILAQA/publish-linux/`, `Claude outputs/`, `docs/`. Stage files by name (no "Commit All").
 - Muneeb edits in Visual Studio / VS Code: ask him to close a file before you edit it.
+- JS/UI changes ship automatically via EAS Update (`.github/workflows/mobile-update.yml`, channel `preview`, on push to `main`). Any new native package, app.json/permission/icon/splash change = bump version + new APK (`eas build -p android --profile preview`).
 
 ## Next tasks (in order; details in docs/status-board.md)
 1. Confirm the 10–11 Nov deploy: GitHub Actions green, Azure updated, 3 read-only Supabase checks (claim counts, no duplicate claims, no overlapping land). Then a two-phone walk test of Feature 1.
