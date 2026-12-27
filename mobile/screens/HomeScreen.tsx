@@ -5,13 +5,14 @@
 // lives in hooks/useRunTracking and the map territories in
 // hooks/useMapTerritories.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
 import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
+import RunResultScreen from '../components/RunResultScreen';
 import { Pill } from '../components/ui';
 import { useMapTerritories } from '../hooks/useMapTerritories';
 import { useMyPicture } from '../hooks/useMyPicture';
@@ -63,6 +64,24 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
   const pill = gpsPill(run.runStatus, run.location !== null);
   const ownLand = summarizeOwnLand(savedTerritories);
 
+  // Own land when this run began, so the result screen can say how much land
+  // the run won (live claims + merges at Finish). Set once per run, cleared
+  // when the result screen is closed.
+  const landAtStartRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (loaded && run.runStatus !== 'idle' && landAtStartRef.current === null) {
+      landAtStartRef.current = ownLand.areaSquareMeters;
+    }
+  }, [loaded, run.runStatus, ownLand.areaSquareMeters]);
+  const landWon = Math.max(
+    0,
+    ownLand.areaSquareMeters - (landAtStartRef.current ?? ownLand.areaSquareMeters)
+  );
+  const closeResult = () => {
+    landAtStartRef.current = null;
+    run.dismissRunResult();
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
@@ -75,7 +94,7 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
         loading={run.loading}
         onRecenter={run.recenterMap}
         highlightIds={newLand.highlightIds}
-        claimMessage={newLand.message}
+        claimedArea={newLand.claimedArea}
         topInset={headerHeight}
         bottomInset={panelHeight}
       />
@@ -85,7 +104,7 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
         onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
         pointerEvents="box-none"
       >
-        <Pill label={pill.label} dotColor={pill.dotColor} />
+        <Pill label={pill.label} dotColor={pill.dotColor} pulse={run.location !== null} />
       </View>
 
       <View
@@ -109,6 +128,16 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
         onFinish={run.finishRun}
       />
       </View>
+
+      <RunResultScreen
+        result={run.runResult}
+        landWonSquareMeters={landWon}
+        onDone={closeResult}
+        onViewOnMap={() => {
+          closeResult();
+          run.recenterMap();
+        }}
+      />
     </View>
   );
 }

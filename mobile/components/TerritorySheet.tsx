@@ -1,12 +1,12 @@
-// Bottom sheet shown when a territory on the map is tapped. Uses the same
-// transparent Modal pattern as AppPopup.
+// Bottom sheet shown when a territory on the map is tapped (SlideUpSheet).
 
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmedTerritory } from '../services/runStorage';
 import { colors, fonts, radius, text } from '../theme/tokens';
 import { Button } from './ui';
+import SlideUpSheet from './SlideUpSheet';
 
 type TerritorySheetProps = {
   // null = hidden.
@@ -25,56 +25,43 @@ export default function TerritorySheet({ territory, onClose }: TerritorySheetPro
   const area = Math.round(territory.areaSquareMeters).toLocaleString();
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        {/* Tap the scrim to dismiss. */}
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityLabel="Close"
-        />
+    <SlideUpSheet
+      onClose={onClose}
+      style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}
+    >
+      <View style={[styles.accentStrip, { backgroundColor: accent }]} />
+      <View style={styles.grab} />
 
-        <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
-          <View style={[styles.accentStrip, { backgroundColor: accent }]} />
-          <View style={styles.grab} />
+      <Text style={text.caption}>{isMine ? 'YOUR TERRITORY' : 'TERRITORY'}</Text>
 
-          <Text style={text.caption}>{isMine ? 'YOUR TERRITORY' : 'TERRITORY'}</Text>
+      {!isMine && (
+        <Text style={styles.owner}>{territory.ownerLabel ?? 'Anonymous profile'}</Text>
+      )}
 
-          {!isMine && (
-            <Text style={styles.owner}>{territory.ownerLabel ?? 'Anonymous profile'}</Text>
-          )}
-
-          <View style={styles.areaRow}>
-            <Text style={styles.areaValue}>{area}</Text>
-            <Text style={styles.areaUnit}>m²</Text>
-          </View>
-
-          <View style={[styles.chip, isVulnerable ? styles.chipVulnerable : styles.chipShielded]}>
-            <Ionicons
-              name={isVulnerable ? 'warning-outline' : 'shield-checkmark-outline'}
-              size={18}
-              color={isVulnerable ? colors.danger : colors.volt}
-            />
-            <Text
-              style={[styles.chipText, { color: isVulnerable ? colors.danger : colors.chalk }]}
-            >
-              {isVulnerable ? 'VULNERABLE · run a loop here to take it' : 'SHIELDED'}
-            </Text>
-          </View>
-
-          <Button label="CLOSE" variant="secondary" onPress={onClose} style={styles.close} />
-        </View>
+      <View style={styles.areaRow}>
+        <Text style={styles.areaValue}>{area}</Text>
+        <Text style={styles.areaUnit}>m²</Text>
       </View>
-    </Modal>
+
+      <View style={[styles.chip, isVulnerable ? styles.chipVulnerable : styles.chipShielded]}>
+        <Ionicons
+          name={isVulnerable ? 'warning-outline' : 'shield-checkmark-outline'}
+          size={18}
+          color={isVulnerable ? colors.danger : colors.volt}
+        />
+        <Text
+          style={[styles.chipText, { color: isVulnerable ? colors.danger : colors.chalk }]}
+        >
+          {isVulnerable ? 'VULNERABLE · run a loop here to take it' : 'SHIELDED'}
+        </Text>
+      </View>
+
+      <Button label="CLOSE" variant="secondary" onPress={onClose} style={styles.close} />
+    </SlideUpSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.scrim,
-    justifyContent: 'flex-end',
-  },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,

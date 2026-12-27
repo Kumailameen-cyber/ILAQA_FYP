@@ -16,7 +16,7 @@ export function useMapTerritories(runnerId: string) {
   const [loaded, setLoaded] = useState(false);
 
   // Points at the current effect's loader (a no-op after unmount).
-  const refreshRef = useRef<() => void>(() => {});
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     let mounted = true;
@@ -41,9 +41,7 @@ export function useMapTerritories(runnerId: string) {
       }
     };
 
-    refreshRef.current = () => {
-      void loadSavedTerritories();
-    };
+    refreshRef.current = loadSavedTerritories;
     void loadSavedTerritories();
 
     // Check every 10 s, and at once when the app comes back to the screen
@@ -59,11 +57,12 @@ export function useMapTerritories(runnerId: string) {
       mounted = false;
       clearInterval(interval);
       appState.remove();
-      refreshRef.current = () => {};
+      refreshRef.current = async () => {};
     };
   }, [runnerId]);
 
   // Reload now, e.g. after a sync claimed new land. Stable between renders.
+  // The promise resolves once the new list is in place.
   const refreshTerritories = useCallback(() => refreshRef.current(), []);
 
   return { savedTerritories, loaded, refreshTerritories };

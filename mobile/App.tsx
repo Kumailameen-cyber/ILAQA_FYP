@@ -19,6 +19,7 @@ import ProfileScreen from './screens/ProfileScreen';
 import RanksScreen from './screens/RanksScreen';
 import BottomTabBar, { MainTab } from './components/BottomTabBar';
 import LoadingScreen from './components/LoadingScreen';
+import FadeIn from './components/ui/FadeIn';
 import { colors, fonts } from './theme/tokens';
 import {
   Runner,
@@ -140,6 +141,7 @@ function AppContent() {
     return (
       <View style={styles.mainContainer}>
         <View style={styles.screenContainer}>
+          <FadeIn key={activeTab}>
           {activeTab === 'home' ? (
             <HomeScreen
               runnerId={runner.id}
@@ -167,6 +169,7 @@ function AppContent() {
               </Text>
             </View>
           )}
+          </FadeIn>
         </View>
 
         <BottomTabBar activeTab={activeTab} onTabChange={setActiveTab} />

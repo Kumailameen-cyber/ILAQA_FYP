@@ -12,6 +12,7 @@ import {
 } from '../services/runStats';
 import { colors, fonts, radius, sizes, text } from '../theme/tokens';
 import { Button } from './ui';
+import CountUp from './ui/CountUp';
 
 type RunPanelProps = {
   runStatus: RunStatus;
@@ -69,7 +70,7 @@ export default function RunPanel({
             </View>
             <View style={styles.landRight}>
               <Text style={text.caption}>Territories</Text>
-              <Text style={styles.landNumber}>{territoryCount}</Text>
+              <CountUp value={territoryCount} style={styles.landNumber} />
             </View>
           </View>
 
@@ -77,6 +78,7 @@ export default function RunPanel({
             label={startingRun ? 'Starting…' : 'Start'}
             onPress={onStart}
             disabled={startDisabled}
+            pressScale={0.96}
             style={styles.startButton}
             labelStyle={styles.startLabel}
           />

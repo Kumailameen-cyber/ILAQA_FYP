@@ -20,6 +20,7 @@ import LoadingScreen from '../components/LoadingScreen';
 import DeleteAccount from '../components/DeleteAccount';
 import AppPopup, { MessagePopup, usePopup } from '../components/AppPopup';
 import { Button, Card } from '../components/ui';
+import CountUp from '../components/ui/CountUp';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
 import { MyStats, formatActiveTime, formatKm, formatRank, formatRankValue } from '../services/ranks';
 import { getActiveRunId } from '../services/runStorage';
@@ -261,20 +262,21 @@ export default function ProfileScreen({
         <View style={styles.bigRow}>
           <BigTile
             label="LAND"
-            value={stats ? formatRankValue('area', stats.totalAreaSquareMeters) : '—'}
+            amount={stats?.totalAreaSquareMeters ?? null}
+            format={(value) => formatRankValue('area', value)}
             accent
           />
-          <BigTile label="DISTANCE" value={stats ? formatKm(stats.totalDistanceMeters) : '—'} />
+          <BigTile label="DISTANCE" amount={stats?.totalDistanceMeters ?? null} format={formatKm} />
         </View>
         <View style={styles.gridRow}>
-          <Stat label="TERRITORIES" value={stats ? String(stats.territoryCount) : '—'} />
-          <Stat label="RUNS" value={stats ? String(stats.completedRuns) : '—'} />
-          <Stat label="ACTIVE TIME" value={stats ? formatActiveTime(stats.totalActiveSeconds) : '—'} />
+          <Stat label="TERRITORIES" amount={stats?.territoryCount ?? null} />
+          <Stat label="RUNS" amount={stats?.completedRuns ?? null} />
+          <Stat label="ACTIVE TIME" amount={stats?.totalActiveSeconds ?? null} format={formatActiveTime} />
         </View>
         <View style={styles.gridRow}>
-          <Stat label="SHIELDED" value={stats ? String(stats.shieldedCount) : '—'} />
-          <Stat label="OPEN" value={stats ? String(stats.vulnerableCount) : '—'} />
-          <Stat label="AREA RANK" value={stats ? formatRank(stats.areaRank) : '—'} />
+          <Stat label="SHIELDED" amount={stats?.shieldedCount ?? null} />
+          <Stat label="OPEN" amount={stats?.vulnerableCount ?? null} />
+          <Stat label="AREA RANK" value={stats ? formatRank(stats.areaRank) : '�'} />
         </View>
 
         {statsFailed && (
@@ -346,31 +348,68 @@ export default function ProfileScreen({
   );
 }
 
-// The two big tiles (land, distance).
-function BigTile({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+// The two big tiles (land, distance). The number counts up; null = dash.
+function BigTile({
+  label,
+  amount,
+  format,
+  accent = false,
+}: {
+  label: string;
+  amount: number | null;
+  format: (value: number) => string;
+  accent?: boolean;
+}) {
+  const valueStyle = [styles.bigValue, accent && { color: colors.volt }];
   return (
     <View style={styles.bigTile}>
       <Text style={styles.statLabel} numberOfLines={1}>
         {label}
       </Text>
-      <Text
-        style={[styles.bigValue, accent && { color: colors.volt }]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.5}
-      >
-        {value}
-      </Text>
+      {amount === null ? (
+        <Text style={valueStyle} numberOfLines={1}>�</Text>
+      ) : (
+        <CountUp
+          value={amount}
+          format={format}
+          style={valueStyle}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
+        />
+      )}
     </View>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+// A small tile: a counting number (amount) or fixed text (value, e.g. a rank).
+function Stat({
+  label,
+  amount,
+  format,
+  value,
+}: {
+  label: string;
+  amount?: number | null;
+  format?: (value: number) => string;
+  value?: string;
+}) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-        {value}
-      </Text>
+      {amount === undefined || amount === null ? (
+        <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+          {value ?? '�'}
+        </Text>
+      ) : (
+        <CountUp
+          value={amount}
+          format={format}
+          style={styles.statValue}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+        />
+      )}
       <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
         {label}
       </Text>
