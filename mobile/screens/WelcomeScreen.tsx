@@ -26,8 +26,8 @@ import { useReduceMotion } from '../hooks/useReduceMotion';
 import { colors, sizes, text } from '../theme/tokens';
 
 type Slide = {
-  // photo: picture in the top part of the screen (board 02, 03)
-  // map: picture behind the whole screen (board 04)
+  // Every picture fills the whole screen; photos get a slightly stronger
+  // dark fade than the map so the white text stays readable.
   kind: 'photo' | 'map';
   image: ImageSourcePropType;
   imageLabel: string;
@@ -68,7 +68,6 @@ const FADE_PHOTO = require('../assets/welcome/fade-photo.png');
 const FADE_MAP = require('../assets/welcome/fade-map.png');
 
 const AUTO_MS = 5000;
-const PHOTO_SHARE = 0.52; // the photo covers the top 52% (440 of 844 on the board)
 const DOTS_HEIGHT = 6;
 const DOTS_GAP = 28; // dots to the first button
 const TEXT_GAP = 24; // text to the dots
@@ -183,6 +182,7 @@ export default function WelcomeScreen({ onCreateAccount, onLogIn, onClose }: Wel
               label="CREATE ACCOUNT"
               onPress={onCreateAccount}
               icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
+              iconAfter
             />
             <Button
               label="LOG IN"
@@ -190,6 +190,7 @@ export default function WelcomeScreen({ onCreateAccount, onLogIn, onClose }: Wel
               onPress={onLogIn}
               style={styles.logIn}
               icon={<Ionicons name="arrow-forward" size={20} color={colors.chalk} />}
+              iconAfter
             />
           </>
         )}
@@ -199,8 +200,7 @@ export default function WelcomeScreen({ onCreateAccount, onLogIn, onClose }: Wel
 }
 
 function SlideBackground({ slide, width, height }: { slide: Slide; width: number; height: number }) {
-  const boxHeight = slide.kind === 'photo' ? Math.round(height * PHOTO_SHARE) : height;
-  const box = { position: 'absolute' as const, left: 0, top: 0, width, height: boxHeight };
+  const box = { position: 'absolute' as const, left: 0, top: 0, width, height };
   return (
     <>
       <Image
