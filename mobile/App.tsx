@@ -22,7 +22,6 @@ import BottomTabBar, { MainTab } from './components/BottomTabBar';
 import LoadingScreen from './components/LoadingScreen';
 import FadeIn from './components/ui/FadeIn';
 import { colors, fonts } from './theme/tokens';
-import { hasSeen, markSeen } from './services/firstRun';
 import {
   Runner,
   clearTokens,
@@ -31,6 +30,7 @@ import {
 } from './services/session';
 
 type Screen =
+  | 'welcome'
   | 'register'
   | 'login'
   | 'home'
@@ -63,12 +63,10 @@ function AppContent() {
   });
   const fontsReady = fontsLoaded || !!fontError;
 
-  const [screen, setScreen] = useState<Screen>('login');
+  const [screen, setScreen] = useState<Screen>('welcome');
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [runner, setRunner] = useState<Runner | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  // Welcome slides: first launch only, before Login.
-  const [showWelcome, setShowWelcome] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
   const [resetEmail, setResetEmail] = useState('');
   const [resetToken, setResetToken] = useState('');
@@ -77,19 +75,14 @@ function AppContent() {
     const restore = async () => {
       try {
         const restoredRunner = await restoreSession();
-        if (!restoredRunner) {
-          setShowWelcome(!(await hasSeen('welcomeSeen')));
-          return;
-        }
+        // Nobody signed in: stay on the Welcome screen.
+        if (!restoredRunner) return;
 
-        // Someone already signed in has no need for the welcome slides.
-        void markSeen('welcomeSeen');
         setRunner(restoredRunner);
         setScreen('home');
       } catch {
         // A temporary network error should not delete saved tokens.
         console.log('Unable to restore session.');
-        setShowWelcome(!(await hasSeen('welcomeSeen')));
       } finally {
         setCheckingSession(false);
       }
@@ -112,7 +105,7 @@ function AppContent() {
       await clearTokens();
 
       setRunner(null);
-      setScreen('login');
+      setScreen('welcome');
       setActiveTab('home');
     } catch (error) {
       console.log('Logout failed:', error);
@@ -131,10 +124,10 @@ function AppContent() {
     try {
       await clearTokens();
     } finally {
-      // Clear the logged-in user and return to Login.
+      // Clear the logged-in user and return to Welcome.
       setRunner(null);
       setActiveTab('home');
-      setScreen('login');
+      setScreen('welcome');
     }
   };
 
@@ -253,13 +246,13 @@ function AppContent() {
     );
   }
 
-  if (screen === 'login' && showWelcome) {
+  // Welcome: whenever nobody is signed in (first launch, sign-out, deleted
+  // account). It leads to Sign up or Log in; both have a back arrow to it.
+  if (screen === 'welcome') {
     return (
       <WelcomeScreen
-        onFinish={() => {
-          void markSeen('welcomeSeen');
-          setShowWelcome(false);
-        }}
+        onCreateAccount={() => setScreen('register')}
+        onLogIn={() => setScreen('login')}
       />
     );
   }
@@ -267,6 +260,7 @@ function AppContent() {
   if (screen === 'login') {
     return (
       <LoginScreen
+        onBack={() => setScreen('welcome')}
         onGoToRegister={() => setScreen('register')}
         onLoginSuccess={handleLoginSuccess}
         onForgotPassword={() => {
@@ -283,6 +277,7 @@ function AppContent() {
 
   return (
     <RegisterScreen
+      onBack={() => setScreen('welcome')}
       onGoToLogin={() => setScreen('login')}
       onRegistrationSuccess={(email) => {
         setVerificationEmail(email);

@@ -21,6 +21,7 @@ import { postJson } from '../services/api';
 import { Runner, saveTokens } from '../services/session';
 
 type LoginScreenProps = {
+  onBack?: () => void; // back arrow to the Welcome screen
   onGoToRegister: () => void;
   onLoginSuccess: (runner: Runner) => void;
   onVerifyEmail: (email: string) => void;
@@ -28,6 +29,7 @@ type LoginScreenProps = {
 };
 
 export default function LoginScreen({
+  onBack,
   onGoToRegister,
   onLoginSuccess,
   onVerifyEmail,
@@ -175,9 +177,25 @@ export default function LoginScreen({
         contentContainerStyle={authStyles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.logoRow}>
-          <Logo />
-        </View>
+        {onBack ? (
+          // Same top row as Sign up: back arrow, logo, spacer.
+          <View style={authStyles.topRow}>
+            <Pressable
+              style={authStyles.backButton}
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel="Back to welcome"
+            >
+              <Ionicons name="chevron-back" size={24} color={colors.chalk} />
+            </Pressable>
+            <Logo iconSize={24} textSize={20} />
+            <View style={authStyles.topRowSpacer} />
+          </View>
+        ) : (
+          <View style={styles.logoRow}>
+            <Logo />
+          </View>
+        )}
 
         <Text style={[authStyles.title, styles.title]}>
           Welcome{'\n'}

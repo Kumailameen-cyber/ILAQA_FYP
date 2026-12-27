@@ -14,11 +14,13 @@ import { colors, fonts } from '../theme/tokens';
 import { postJson } from '../services/api';
 
 type RegisterScreenProps = {
+  onBack?: () => void; // back arrow to the Welcome screen (else to Log in)
   onGoToLogin: () => void;
   onRegistrationSuccess: (email: string) => void;
 };
 
 export default function RegisterScreen({
+  onBack,
   onGoToLogin,
   onRegistrationSuccess,
 }: RegisterScreenProps) {
@@ -108,9 +110,9 @@ export default function RegisterScreen({
         <View style={authStyles.topRow}>
           <Pressable
             style={authStyles.backButton}
-            onPress={onGoToLogin}
+            onPress={onBack ?? onGoToLogin}
             accessibilityRole="button"
-            accessibilityLabel="Back to log in"
+            accessibilityLabel={onBack ? 'Back to welcome' : 'Back to log in'}
           >
             <Ionicons name="chevron-back" size={24} color={colors.chalk} />
           </Pressable>
