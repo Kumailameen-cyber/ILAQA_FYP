@@ -1,8 +1,9 @@
 // Board .btn: primary (volt), secondary (outline) and danger (outline) buttons.
 
-import { ReactNode } from 'react';
+import { ReactNode, useRef } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -10,7 +11,10 @@ import {
   TextStyle,
   ViewStyle,
 } from 'react-native';
+import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { colors, fonts, radius, sizes } from '../../theme/tokens';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type ButtonProps = {
   label: string;
@@ -20,6 +24,8 @@ type ButtonProps = {
   loading?: boolean;
   disabled?: boolean;
   icon?: ReactNode;
+  // Scale while pressed, e.g. 0.96 for START. Omit for no scale.
+  pressScale?: number;
   style?: StyleProp<ViewStyle>;
   labelStyle?: StyleProp<TextStyle>;
 };
@@ -32,9 +38,21 @@ export default function Button({
   loading = false,
   disabled = false,
   icon,
+  pressScale,
   style,
   labelStyle,
 }: ButtonProps) {
+  const reduceMotion = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const springTo = (toValue: number) => {
+    if (!pressScale || reduceMotion) return;
+    Animated.spring(scale, {
+      toValue,
+      speed: 40,
+      bounciness: 6,
+      useNativeDriver: true,
+    }).start();
+  };
   const inactive = disabled || loading;
   const textColor =
     variant === 'primary'
@@ -44,8 +62,10 @@ export default function Button({
         : colors.chalk;
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
+      onPressIn={() => springTo(pressScale ?? 1)}
+      onPressOut={() => springTo(1)}
       disabled={inactive}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy: loading }}
@@ -59,6 +79,7 @@ export default function Button({
         disabled && styles.disabled,
         pressed && !inactive && styles.pressed,
         style,
+        { transform: [{ scale }] },
       ]}
     >
       {loading ? (
@@ -78,7 +99,7 @@ export default function Button({
           </Text>
         </>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

@@ -60,9 +60,22 @@ export function formatDuration(seconds: number): string {
     : `${pad(minutes)}:${pad(remainingSeconds)}`;
 }
 
+// What the result screen shows when a run ends.
+export type RunResult = {
+  runId: string | null;
+  distanceMeters: number;
+  activeSeconds: number;
+  // pending: Finish is being sent; synced: the server finished the run and
+  // the map list is refreshed; queued: offline, Finish is sent later.
+  sync: 'pending' | 'synced' | 'queued';
+  // Set when the run ended by itself (not with the Finish button).
+  note?: string;
+};
+
 type Options = {
   runnerId: string;
-  refreshTerritories: () => void;
+  // May return a promise that resolves when the new land is loaded.
+  refreshTerritories: () => void | Promise<void>;
 };
 
 export function useRunTracking({
@@ -94,6 +107,10 @@ export function useRunTracking({
   const [routeSegments, setRouteSegments] = useState<LatLng[][]>([]);
   const [syncMessage, setSyncMessage] = useState('');
   const [distanceMeters, setDistanceMeters] = useState(0);
+  // Read by callbacks that outlive one render (a run that ended by itself).
+  const distanceRef = useRef(0);
+  distanceRef.current = distanceMeters;
+  const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   // True while Start, Pause, Resume, Finish or Log Out is in progress.
   const [startingRun, setStartingRun] = useState(false);
@@ -144,29 +161,47 @@ export function useRunTracking({
     updateRunStatus('idle');
   }, [updateRunStatus]);
 
+  // Updates the result screen of this run (ignored if another one is shown).
+  const setResultSync = useCallback((runId: string, sync: RunResult['sync']) => {
+    setRunResult((current) =>
+      current && current.runId === runId ? { ...current, sync } : current
+    );
+  }, []);
+
   // Sends a finished run's Finish now (or later, if offline) and shows its land.
   const sendFinish = useCallback(
     (runId: string) => {
       void syncRun(runId)
-        .then(() => {
+        .then(async () => {
           // Takeovers and merges are applied at Finish.
-          refreshTerritories();
+          await refreshTerritories();
           setSyncMessage('');
+          setResultSync(runId, 'synced');
         })
         .catch((error) => {
           console.log('Finish queued for retry:', error);
           setSyncMessage('Run saved locally. Finish sync pending.');
+          setResultSync(runId, 'queued');
         });
     },
-    [refreshTerritories]
+    [refreshTerritories, setResultSync]
   );
 
   // The run finished by itself (idle, or closed by the server).
   const showRunEndedAutomatically = useCallback(
     (runId: string, message: string) => {
       stopGpsWatcher();
+      const started = segmentStartedAtRef.current;
+      const activeMs =
+        elapsedBeforeSegmentRef.current + (started !== null ? Date.now() - started : 0);
+      setRunResult({
+        runId,
+        distanceMeters: distanceRef.current,
+        activeSeconds: Math.floor(activeMs / 1000),
+        sync: 'pending',
+        note: message,
+      });
       clearRunFromScreen();
-      appAlert('success', 'Run Finished', message);
       sendFinish(runId);
     },
     [stopGpsWatcher, clearRunFromScreen, sendFinish]
@@ -755,19 +790,21 @@ export function useRunTracking({
           const finishedAt = new Date().toISOString();
           closeTimerSegment();
           const activeSeconds = Math.floor(elapsedBeforeSegmentRef.current / 1000);
-          const totalTime = formatDuration(activeSeconds);
-          const totalKm = (distanceMeters / 1000).toFixed(2);
+          const finishedDistance = distanceMeters;
 
           try {
             const runId = await stopAndKeepSavedPoints();
-            const savedPoints = runId ? await getRunPoints(runId) : [];
             // Queue Finish *before* clearing the active marker. The end time
             // and running time go with /end, even if it is sent later.
             if (runId) await markRunFinishRequested(runId, finishedAt, activeSeconds);
             await clearActiveRun();
             clearRunFromScreen();
-            appAlert('success', 'Run Saved',
-              `Live distance: ${totalKm} km\nTime: ${totalTime}\nGPS points stored: ${savedPoints.length}\n\nGPS points are stored on your phone. Territory claims will sync with the backend when connected.`);
+            setRunResult({
+              runId,
+              distanceMeters: finishedDistance,
+              activeSeconds,
+              sync: 'pending',
+            });
             if (runId) sendFinish(runId);
           } catch (error) {
             console.error('Unable to finish run safely:', error);
@@ -805,5 +842,7 @@ export function useRunTracking({
     resumeRun,
     finishRun,
     recenterMap,
+    runResult,
+    dismissRunResult: () => setRunResult(null),
   };
 }

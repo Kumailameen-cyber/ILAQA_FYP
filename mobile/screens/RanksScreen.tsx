@@ -3,7 +3,7 @@
 // "YOU" card with my rank and stats (FR-22). Private runners show as
 // "Anonymous profile". Swipe sideways on the list to change the ranking.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,10 @@ import {
   Pressable,
   PanResponder,
   useWindowDimensions,
+  Animated,
+  Easing,
+  StyleProp,
+  ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +27,9 @@ import LoadingScreen from '../components/LoadingScreen';
 import RunnerAvatar from '../components/RunnerAvatar';
 import RunnerSheet from '../components/RunnerSheet';
 import { Button, Card } from '../components/ui';
+import CountUp from '../components/ui/CountUp';
 import { useMyPicture } from '../hooks/useMyPicture';
+import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useRunnerStats } from '../hooks/useRunnerStats';
 import { authFetch, errorMessage } from '../services/api';
 import { NEIGHBOURHOODS, Neighbourhood, findNeighbourhood } from '../services/neighbourhoods';
@@ -370,9 +376,9 @@ function YouCard({
         <>
           <View style={styles.divider} />
           <View style={styles.miniRow}>
-            <MiniStat label="LAND" value={formatRankValue('area', stats.totalAreaSquareMeters)} />
-            <MiniStat label="TERRITORIES" value={String(stats.territoryCount)} />
-            <MiniStat label="DISTANCE" value={formatRankValue('distance', stats.totalDistanceMeters)} />
+            <MiniStat label="LAND" amount={stats.totalAreaSquareMeters} format={(value) => formatRankValue('area', value)} />
+            <MiniStat label="TERRITORIES" amount={stats.territoryCount} />
+            <MiniStat label="DISTANCE" amount={stats.totalDistanceMeters} format={(value) => formatRankValue('distance', value)} />
           </View>
         </>
       )}
@@ -470,10 +476,10 @@ function AreaLeaderCard({
           <>
             <View style={styles.divider} />
             <View style={styles.miniRow}>
-              <MiniStat label="LAND" value={formatRankValue('area', ready.totalAreaSquareMeters)} />
-              <MiniStat label="TERRITORIES" value={String(ready.territoryCount)} />
-              <MiniStat label="DISTANCE" value={formatRankValue('distance', ready.totalDistanceMeters)} />
-              <MiniStat label="RUNS" value={String(ready.completedRuns)} />
+              <MiniStat label="LAND" amount={ready.totalAreaSquareMeters} format={(value) => formatRankValue('area', value)} />
+              <MiniStat label="TERRITORIES" amount={ready.territoryCount} />
+              <MiniStat label="DISTANCE" amount={ready.totalDistanceMeters} format={(value) => formatRankValue('distance', value)} />
+              <MiniStat label="RUNS" amount={ready.completedRuns} />
             </View>
           </>
         )}
@@ -482,12 +488,25 @@ function AreaLeaderCard({
   );
 }
 
-function MiniStat({ label, value }: { label: string; value: string }) {
+function MiniStat({
+  label,
+  amount,
+  format,
+}: {
+  label: string;
+  amount: number;
+  format?: (value: number) => string;
+}) {
   return (
     <View style={styles.miniStat}>
-      <Text style={styles.miniValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-        {value}
-      </Text>
+      <CountUp
+        value={amount}
+        format={format}
+        style={styles.miniValue}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+      />
       <Text style={styles.miniLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
         {label}
       </Text>
@@ -628,12 +647,10 @@ function Podium({
             >
               {formatRankValue(metric, entry.value)}
             </Text>
-            <View
-              style={[
-                styles.podiumBlock,
-                { height: PODIUM_HEIGHTS[index] },
-                first && { backgroundColor: colors.forest },
-              ]}
+            <RisingBlock
+              height={PODIUM_HEIGHTS[index]}
+              delayMs={(2 - index) * 120}
+              style={[styles.podiumBlock, first && { backgroundColor: colors.forest }]}
             >
               <Text
                 style={styles.podiumRank}
@@ -643,11 +660,52 @@ function Podium({
               >
                 {entry.rank}
               </Text>
-            </View>
+            </RisingBlock>
           </Pressable>
         );
       })}
     </View>
+  );
+}
+
+// A podium block that grows from the ground to its height (3rd, 2nd, then 1st).
+// With "reduce motion" it is full height at once.
+function RisingBlock({
+  height,
+  delayMs,
+  style,
+  children,
+}: {
+  height: number;
+  delayMs: number;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const reduceMotion = useReduceMotion();
+  const grown = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      grown.setValue(1);
+      return;
+    }
+    const animation = Animated.timing(grown, {
+      toValue: 1,
+      duration: 450,
+      delay: delayMs,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false, // height cannot run on the native driver
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [reduceMotion, delayMs, grown]);
+
+  return (
+    <Animated.View
+      style={[style, { height: grown.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 
@@ -806,6 +864,7 @@ const styles = StyleSheet.create({
   },
   podiumBlock: {
     alignSelf: 'stretch',
+    overflow: 'hidden', // the rank number stays inside while the block rises
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,

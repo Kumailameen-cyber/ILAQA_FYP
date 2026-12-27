@@ -4,6 +4,9 @@
 
 import { memo, RefObject, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
+  Vibration,
   View,
   Text,
   Image,
@@ -26,6 +29,8 @@ import { ConfirmedTerritory } from '../services/runStorage';
 import { initialsOf, isAnonymousName, pickColor } from '../services/ownerBadge';
 import { ILAQA_MAP_STYLE } from '../theme/mapStyle';
 import { colors, radius, sizes, territoryColors, text } from '../theme/tokens';
+import { formatLandArea } from '../services/runStats';
+import CountUp from './ui/CountUp';
 import TerritorySheet from './TerritorySheet';
 
 const KARACHI_REGION: Region = {
@@ -99,6 +104,103 @@ function VulnerablePolygon({
       tappable
       onPress={onPress}
     />
+  );
+}
+
+// New land: the fill and edge pulse for the length of the highlight (the
+// claim banner is shown for the same few seconds). Same clock-driven pattern
+// as VulnerablePolygon; static with "reduce motion".
+const NEW_LAND_CYCLE_MS = 800;
+
+function newLandPulse(now: number): number {
+  const phase = (now % NEW_LAND_CYCLE_MS) / NEW_LAND_CYCLE_MS;
+  return 0.5 - 0.5 * Math.cos(2 * Math.PI * phase); // 0 .. 1
+}
+
+function NewLandPolygon({
+  territory,
+  color,
+  onPress,
+}: {
+  territory: ConfirmedTerritory;
+  color: string;
+  onPress: () => void;
+}) {
+  const reduceMotion = useReduceMotion();
+  const [wave, setWave] = useState(() => newLandPulse(Date.now()));
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const timer = setInterval(() => setWave(newLandPulse(Date.now())), PULSE_FRAME_MS);
+    return () => clearInterval(timer);
+  }, [reduceMotion]);
+
+  const base = fillAlpha(territory.isMine === true, true);
+  const alpha = reduceMotion ? base : base * (0.6 + 0.4 * wave);
+  return (
+    <Polygon
+      coordinates={territory.boundary}
+      holes={territory.holes}
+      fillColor={withAlpha(color, alpha)}
+      strokeColor={color}
+      strokeWidth={reduceMotion ? 4 : 3 + 3 * wave}
+      tappable
+      onPress={onPress}
+    />
+  );
+}
+
+// Slide-down claim banner: "Territory claimed · +N m²" with the area counting
+// up, and one short vibration when it appears.
+function ClaimBanner({ area, top }: { area: number | null; top: number }) {
+  const reduceMotion = useReduceMotion();
+  const slide = useRef(new Animated.Value(0)).current;
+  // Keep the last area while the banner slides away.
+  const [shownArea, setShownArea] = useState<number | null>(area);
+
+  useEffect(() => {
+    if (area !== null) {
+      setShownArea(area);
+      Vibration.vibrate(40);
+    }
+    if (reduceMotion) {
+      slide.setValue(area === null ? 0 : 1);
+      if (area === null) setShownArea(null);
+      return;
+    }
+    Animated.timing(slide, {
+      toValue: area === null ? 0 : 1,
+      duration: area === null ? 200 : 320,
+      easing: area === null ? Easing.in(Easing.cubic) : Easing.out(Easing.back(1.2)),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished && area === null) setShownArea(null);
+    });
+  }, [area, reduceMotion, slide]);
+
+  if (shownArea === null) return null;
+
+  return (
+    <Animated.View
+      style={[
+        styles.claimBanner,
+        {
+          top,
+          opacity: slide,
+          transform: [
+            { translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [-90, 0] }) },
+          ],
+        },
+      ]}
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+    >
+      <Ionicons name="shield-checkmark-outline" size={22} color={colors.volt} />
+      <Text style={styles.claimText}>
+        Territory claimed · +
+        <CountUp value={shownArea} format={formatLandArea} durationMs={900} /> m²
+      </Text>
+    </Animated.View>
   );
 }
 
@@ -296,8 +398,8 @@ type RunMapProps = {
   onRecenter: () => void;
   // Newly claimed land, drawn brighter for a few seconds.
   highlightIds: string[];
-  // "Territory claimed · +N m²", or null when nothing is shown.
-  claimMessage: string | null;
+  // Area of the land just claimed (the banner counts it up), or null.
+  claimedArea: number | null;
   // Space covered by the floating header (top) and run panel (bottom), so
   // the blue dot and the Google logo stay visible and the buttons sit clear.
   topInset: number;
@@ -314,7 +416,7 @@ function RunMap({
   loading,
   onRecenter,
   highlightIds,
-  claimMessage,
+  claimedArea,
   topInset,
   bottomInset,
 }: RunMapProps) {
@@ -383,7 +485,14 @@ function RunMap({
               strokeColor={withAlpha(color, 0.18)}
               strokeWidth={6}
             />,
-            territory.isShielded === false ? (
+            isNew ? (
+              <NewLandPolygon
+                key={`saved-${keyBase}`}
+                territory={territory}
+                color={color}
+                onPress={() => setSelected(territory)}
+              />
+            ) : territory.isShielded === false ? (
               <VulnerablePolygon
                 key={`saved-${keyBase}`}
                 territory={territory}
@@ -424,16 +533,7 @@ function RunMap({
         <Ionicons name="locate-outline" size={22} color={colors.chalk} />
       </TouchableOpacity>
 
-      {claimMessage && (
-        <View
-          style={[styles.claimBanner, { top: topInset + 8 }]}
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-        >
-          <Ionicons name="shield-checkmark-outline" size={22} color={colors.volt} />
-          <Text style={styles.claimText}>{claimMessage}</Text>
-        </View>
-      )}
+      <ClaimBanner area={claimedArea} top={topInset + 8} />
 
       {loading && (
         <View style={[styles.loadingOverlay, { top: topInset + 8 }]}>

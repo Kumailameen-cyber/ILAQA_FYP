@@ -5,18 +5,22 @@
 // lives in hooks/useRunTracking and the map territories in
 // hooks/useMapTerritories.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as Location from 'expo-location';
 
+import BackgroundLocationExplainer from '../components/BackgroundLocationExplainer';
 import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
+import RunResultScreen from '../components/RunResultScreen';
 import { Pill } from '../components/ui';
 import { useMapTerritories } from '../hooks/useMapTerritories';
 import { useMyPicture } from '../hooks/useMyPicture';
 import { useNewLand } from '../hooks/useNewLand';
 import { RunStatus, useRunTracking } from '../hooks/useRunTracking';
+import { hasSeen, markSeen } from '../services/firstRun';
 import { summarizeOwnLand } from '../services/runStats';
 import { colors } from '../theme/tokens';
 
@@ -63,6 +67,47 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
   const pill = gpsPill(run.runStatus, run.location !== null);
   const ownLand = summarizeOwnLand(savedTerritories);
 
+  // Own land when this run began, so the result screen can say how much land
+  // the run won (live claims + merges at Finish). Set once per run, cleared
+  // when the result screen is closed.
+  const landAtStartRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (loaded && run.runStatus !== 'idle' && landAtStartRef.current === null) {
+      landAtStartRef.current = ownLand.areaSquareMeters;
+    }
+  }, [loaded, run.runStatus, ownLand.areaSquareMeters]);
+  const landWon = Math.max(
+    0,
+    ownLand.areaSquareMeters - (landAtStartRef.current ?? ownLand.areaSquareMeters)
+  );
+  // Before the first START, explain why background location is needed. It
+  // is skipped once seen, or when the permission is already granted. START
+  // itself (and its permission prompts) is unchanged: run.startRun().
+  const [explainerOpen, setExplainerOpen] = useState(false);
+  const handleStart = async () => {
+    try {
+      const seen = await hasSeen('backgroundExplainerSeen');
+      const permission = await Location.getBackgroundPermissionsAsync();
+      if (!seen && permission.status !== 'granted') {
+        setExplainerOpen(true);
+        return;
+      }
+    } catch (error) {
+      console.log('Background explainer check failed:', error);
+    }
+    run.startRun();
+  };
+  const continueFromExplainer = () => {
+    setExplainerOpen(false);
+    void markSeen('backgroundExplainerSeen');
+    run.startRun();
+  };
+
+  const closeResult = () => {
+    landAtStartRef.current = null;
+    run.dismissRunResult();
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
@@ -75,7 +120,7 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
         loading={run.loading}
         onRecenter={run.recenterMap}
         highlightIds={newLand.highlightIds}
-        claimMessage={newLand.message}
+        claimedArea={newLand.claimedArea}
         topInset={headerHeight}
         bottomInset={panelHeight}
       />
@@ -85,7 +130,7 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
         onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
         pointerEvents="box-none"
       >
-        <Pill label={pill.label} dotColor={pill.dotColor} />
+        <Pill label={pill.label} dotColor={pill.dotColor} pulse={run.location !== null} />
       </View>
 
       <View
@@ -103,12 +148,28 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
           loading={run.loading}
           startingRun={run.startingRun}
           restoringRun={run.restoringRun}
-          onStart={run.startRun}
+          onStart={handleStart}
           onPause={run.pauseRun}
         onResume={run.resumeRun}
         onFinish={run.finishRun}
       />
       </View>
+
+      <BackgroundLocationExplainer
+        visible={explainerOpen}
+        onContinue={continueFromExplainer}
+        onNotNow={() => setExplainerOpen(false)}
+      />
+
+      <RunResultScreen
+        result={run.runResult}
+        landWonSquareMeters={landWon}
+        onDone={closeResult}
+        onViewOnMap={() => {
+          closeResult();
+          run.recenterMap();
+        }}
+      />
     </View>
   );
 }
