@@ -432,100 +432,6 @@ img {
   margin-top: 60px;
 }
 
-.podium {
-  display: flex;
-  align-items: end;
-  gap: 10px;
-  min-height: 410px;
-  padding-top: 40px;
-}
-
-.podium-card {
-  flex: 1;
-  min-width: 0;
-  position: relative;
-  min-height: 285px;
-  padding: 35px 10px;
-  text-align: center;
-  background: linear-gradient(160deg, #1b2420, #0d1510);
-  border: 1px solid #718078;
-  border-radius: 15px 15px 0 0;
-  box-shadow: 0 15px 30px #0005;
-  transition: transform 0.3s;
-}
-
-.podium-card:hover {
-  transform: translateY(-10px);
-}
-
-.podium-1 {
-  min-height: 365px;
-  border-color: var(--lime);
-  box-shadow:
-    0 0 35px #c8ff422b,
-    inset 0 0 35px #c8ff4211;
-  z-index: 2;
-}
-
-.podium-3 {
-  border-color: #ad8d5a;
-}
-
-.crown {
-  position: absolute;
-  top: -55px;
-  left: 0;
-  right: 0;
-  font-size: 48px;
-  color: var(--lime);
-  text-shadow: 0 0 30px var(--lime);
-}
-
-.podium-rank {
-  color: #d8ded9;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.15em;
-}
-
-.podium-1 .podium-rank {
-  color: var(--lime);
-}
-
-.runner-avatar {
-  width: 70px;
-  height: 70px;
-  margin: 20px auto 16px;
-  display: grid;
-  place-items: center;
-  border: 2px solid var(--lime);
-  border-radius: 50%;
-  background: #c8ff4214;
-  font-family: "Barlow Condensed", sans-serif;
-  font-size: 28px;
-  font-weight: 900;
-}
-
-.podium-card h3 {
-  font-size: 16px;
-  margin: 0;
-}
-
-.podium-card p {
-  font-size: 12px;
-  margin: 6px 0 16px;
-}
-
-.podium-card strong {
-  font-family: "Barlow Condensed", sans-serif;
-  font-size: 38px;
-}
-
-.podium-card small {
-  font-family: "DM Sans", sans-serif;
-  font-size: 12px;
-}
-
 .rankings-panel {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -547,33 +453,377 @@ img {
   font-size: 27px;
 }
 
-.table-scroll {
-  overflow-x: auto;
+/* Podium: 1st in the middle and tallest. The steps rise 3rd, 2nd, 1st when the
+   section scrolls into view (the .in-view class). */
+.elite-layout {
+  align-items: start;
 }
 
-table {
-  width: 100%;
-  border-collapse: collapse;
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  padding-top: 50px;
+}
+
+.podium-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  opacity: 0;
+  transform: translateY(70px);
+  transition: opacity 0.6s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.in-view .podium-step {
+  opacity: 1;
+  transform: none;
+}
+
+.in-view .podium-3 { transition-delay: 0s; }
+.in-view .podium-2 { transition-delay: 0.2s; }
+.in-view .podium-1 { transition-delay: 0.4s; }
+
+.step-info {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0 4px 14px;
+  text-align: center;
+}
+
+.crown {
+  font-size: 40px;
+  line-height: 1;
+  color: var(--lime);
+  text-shadow: 0 0 28px var(--lime);
+}
+
+.badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: #0a0d0c;
+  color: var(--text);
+  border: 2px solid var(--ring, var(--lime));
+  border-radius: 50%;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.badge svg {
+  width: 55%;
+  height: 55%;
+}
+
+.badge.large {
+  width: 68px;
+  height: 68px;
+  margin-bottom: 10px;
+  border-width: 3px;
+  box-shadow: 0 0 22px -4px var(--ring, var(--lime));
+  font-size: 26px;
+}
+
+.podium-1 .badge.large {
+  width: 82px;
+  height: 82px;
+  font-size: 32px;
+}
+
+.step-name {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 20px;
+  letter-spacing: 0.03em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
   white-space: nowrap;
-  font-size: 11px;
 }
 
-th,
-td {
-  padding: 16px 12px;
-  text-align: left;
-  border-top: 1px solid var(--line);
+.step-value {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--lime);
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 30px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-th {
+.step-base {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #1b2420, #0d1510);
+  border: 1px solid #718078;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  color: #d8ded9;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 44px;
+  font-weight: 900;
+}
+
+.podium-1 .step-base {
+  height: 150px;
+  border-color: var(--lime);
+  box-shadow: 0 0 35px #c8ff422b, inset 0 0 35px #c8ff4211;
+  color: var(--lime);
+}
+
+.podium-2 .step-base { height: 105px; }
+.podium-3 .step-base { height: 75px; border-color: #ad8d5a; }
+
+.podium-step.open .step-base {
+  background: none;
+  border: 1.5px dashed var(--line);
+  border-bottom: 0;
+  box-shadow: none;
   color: var(--muted);
-  font-size: 9px;
-  letter-spacing: 0.1em;
+  font-family: "DM Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
-.runner-name {
+/* Metric switch: one pill bar, a volt bubble slides to the chosen one. */
+.metric-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 4px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.metric-bubble {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  background: var(--lime);
+  border-radius: 999px;
+  transition: transform 0.3s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+.metric-switch button {
+  position: relative;
+  z-index: 1;
+  padding: 8px 12px;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  transition: color 0.3s;
+}
+
+.metric-switch button[aria-pressed="true"] {
+  color: #0a0d0c;
+}
+
+.metric-switch button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* Rankings rows */
+.rank-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rank-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--line);
+  transition: transform 0.2s, background 0.2s;
+}
+
+.rank-row:hover {
+  background: var(--panel2);
+  transform: translateY(-2px);
+}
+
+.rank-no {
+  color: var(--muted);
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 18px;
   font-weight: 800;
 }
+
+.rank-name {
+  overflow: hidden;
+  font-weight: 800;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank-value {
+  color: var(--lime);
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rank-bar {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 8px;
+  height: 3px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.rank-bar span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--lime);
+  border-radius: 3px;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s;
+}
+
+.in-view .rank-bar span {
+  transform: scaleX(var(--share));
+}
+
+.rank-row.open {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rank-row.open:hover {
+  background: none;
+  transform: none;
+}
+
+.rank-row.open .badge {
+  background: none;
+  border: 1.5px dashed var(--line);
+}
+
+.rank-row.open .rank-name {
+  grid-column: 3 / -1;
+  font-weight: 500;
+  white-space: normal;
+}
+
+/* Top 3 repeat in the table on phones only (the podium is small there). */
+.rank-row.top3 {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .rank-row.top3 {
+    display: grid;
+  }
+
+  .podium {
+    gap: 5px;
+  }
+
+  .crown {
+    font-size: 30px;
+  }
+
+  .badge.large,
+  .podium-1 .badge.large {
+    width: 46px;
+    height: 46px;
+    font-size: 18px;
+  }
+
+  .step-name {
+    font-size: 14px;
+  }
+
+  .step-value {
+    font-size: 20px;
+  }
+
+  .step-base {
+    font-size: 30px;
+  }
+
+  .podium-1 .step-base { height: 110px; }
+  .podium-2 .step-base { height: 80px; }
+  .podium-3 .step-base { height: 58px; }
+
+  .rankings-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rank-row {
+    gap: 8px;
+    padding: 14px 14px 18px;
+  }
+
+  .rank-bar {
+    left: 14px;
+    right: 14px;
+  }
+
+  .metric-switch button {
+    padding: 8px 4px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+}
+
+.skeleton.row {
+  height: 44px;
+  margin: 10px 20px;
+}
+
+.skeleton.step {
+  width: 100%;
+  border-radius: 12px 12px 0 0;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .podium-step {
+    opacity: 1;
+    transform: none;
+  }
+
+  .rank-bar span {
+    transform: scaleX(var(--share));
+  }
+
+  .skeleton {
+    background: var(--panel2);
+  }
+}
+
 
 /* MAP */
 
@@ -783,12 +1033,6 @@ th {
     grid-template-columns: 1fr;
   }
 
-  .podium {
-    width: 100%;
-    max-width: 760px;
-    margin: auto;
-  }
-
   .map-layout {
     gap: 30px;
   }
@@ -889,42 +1133,6 @@ th {
     font-size: 70px;
   }
 
-  .podium {
-    gap: 5px;
-    min-height: 330px;
-  }
-
-  .podium-card {
-    min-height: 225px;
-    padding: 22px 5px;
-  }
-
-  .podium-1 {
-    min-height: 300px;
-  }
-
-  .podium-rank {
-    font-size: 8px;
-  }
-
-  .runner-avatar {
-    width: 50px;
-    height: 50px;
-    font-size: 18px;
-  }
-
-  .podium-card h3 {
-    font-size: 12px;
-  }
-
-  .podium-card p {
-    font-size: 10px;
-  }
-
-  .podium-card strong {
-    font-size: 29px;
-  }
-
   .map-layout,
   .competition-grid {
     grid-template-columns: 1fr;
@@ -963,31 +1171,6 @@ th {
     transition: none !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Leaderboard tabs (live data) and the "Updated N min ago" line. */
-.metric-tabs {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.metric-tabs button {
-  padding: 8px 12px;
-  background: var(--panel2);
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-}
-
-.metric-tabs button.active {
-  background: var(--lime);
-  color: #0a0d0c;
-  border-color: var(--lime);
 }
 
 .map-totals,
