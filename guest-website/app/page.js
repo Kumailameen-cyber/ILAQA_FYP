@@ -417,14 +417,14 @@ function useLiveData(load, restartKey) {
 }
 
 // Shown in place of a section's content until its data has arrived.
-function LiveStatus({ waking }) {
+function LiveStatus({ waking, skeleton = true }) {
   if (!API_URL) {
     return <p className="live-status">Live data is not configured.</p>;
   }
   return (
     <div className="live-status" role="status">
-      <div className="skeleton" />
-      <div className="skeleton short" />
+      {skeleton && <div className="skeleton" />}
+      {skeleton && <div className="skeleton short" />}
       <p>{waking ? "Live data is waking up, retrying…" : "Connecting to live data…"}</p>
     </div>
   );
@@ -434,24 +434,157 @@ function Arrow() {
   return <span aria-hidden="true">↗</span>;
 }
 
-function PodiumCard({ runner, rank }) {
+const MIN_ROWS = 8; // ranks 4-8 on desktop (rank 1-3 are the podium)
+const COUNT_UP_MS = 900;
+
+const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// True once the element has scrolled into view (and stays true).
+function useInView(ref) {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || seen) return undefined;
+    if (!("IntersectionObserver" in window)) {
+      setSeen(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setSeen(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, seen]);
+  return seen;
+}
+
+// A value that counts up from 0 once, the first time it is shown. Later
+// refreshes just show the new number.
+function CountUp({ metric, value, play }) {
+  const [counting, setCounting] = useState(() => !prefersReducedMotion());
+  const [current, setCurrent] = useState(0);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (!play || !counting || started.current) return undefined;
+    started.current = true;
+    const begin = performance.now();
+    let frame;
+    function step(time) {
+      const progress = Math.min((time - begin) / COUNT_UP_MS, 1);
+      setCurrent(value * (1 - (1 - progress) ** 3));
+      if (progress < 1) frame = requestAnimationFrame(step);
+      else setCounting(false);
+    }
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [play]);
+
+  return formatMetricValue(metric, counting ? current : value);
+}
+
+function PersonIcon() {
   return (
-    <article className={`podium-card podium-${rank}`}>
-      {rank === 1 && <span className="crown">♛</span>}
-      <div className="podium-rank">
-        {String(rank).padStart(2, "0")} /{" "}
-        {rank === 1 ? "CHAMPION" : rank === 2 ? "SILVER" : "BRONZE"}
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" />
+    </svg>
+  );
+}
+
+// Round badge: initials, or a person icon for "Anonymous profile". The ring is
+// the runner's colour.
+function RunnerBadge({ runner, large }) {
+  return (
+    <span
+      className={`badge${large ? " large" : ""}`}
+      style={{ "--ring": runner.colorHex }}
+    >
+      {runner.name === ANONYMOUS_LABEL ? <PersonIcon /> : ownerInitials(runner.name)}
+    </span>
+  );
+}
+
+function PodiumStep({ runner, rank, metric, play }) {
+  if (!runner) {
+    return (
+      <div className={`podium-step podium-${rank} open`}>
+        <div className="step-info" />
+        <div className="step-base">Open spot</div>
       </div>
-      <div className="runner-avatar">
-        {runner.name
-          .split(" ")
-          .map((word) => word[0])
-          .join("")
-          .slice(0, 2)}
+    );
+  }
+  return (
+    <article className={`podium-step podium-${rank}`}>
+      <div className="step-info">
+        {rank === 1 && <span className="crown" aria-hidden="true">♛</span>}
+        <RunnerBadge runner={runner} large />
+        <h3 className="step-name">{runner.name}</h3>
+        <strong className="step-value">
+          <CountUp metric={metric} value={runner.value} play={play} />
+        </strong>
       </div>
-      <h3>{runner.name}</h3>
-      <strong>{runner.value}</strong>
+      <div className="step-base">{rank}</div>
     </article>
+  );
+}
+
+function MetricSwitch({ metric, onChange }) {
+  const index = METRICS.findIndex((item) => item.key === metric);
+  return (
+    <div className="metric-switch" role="group" aria-label="Leaderboard">
+      <span
+        className="metric-bubble"
+        aria-hidden="true"
+        style={{ transform: `translateX(${index * 100}%)` }}
+      />
+      {METRICS.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          aria-pressed={metric === item.key}
+          onClick={() => onChange(item.key)}
+        >
+          {item.tab}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// One table row. Without a runner it is an open spot. The bar is this value
+// next to the leader's.
+function RankRow({ rank, runner, leaderValue, metric, play }) {
+  const top3 = rank <= 3 ? " top3" : "";
+  if (!runner) {
+    return (
+      <li className={`rank-row open${top3}`}>
+        <span className="rank-no">{String(rank).padStart(2, "0")}</span>
+        <span className="badge" />
+        <span className="rank-name">Open spot. Run a loop to claim it.</span>
+      </li>
+    );
+  }
+  const share = leaderValue > 0 ? Math.min(runner.value / leaderValue, 1) : 0;
+  return (
+    <li className={`rank-row${top3}`}>
+      <span className="rank-no">{String(rank).padStart(2, "0")}</span>
+      <RunnerBadge runner={runner} />
+      <span className="rank-name">{runner.name}</span>
+      <span className="rank-value">
+        <CountUp metric={metric} value={runner.value} play={play} />
+      </span>
+      <span className="rank-bar" aria-hidden="true">
+        <span style={{ "--share": share }} />
+      </span>
+    </li>
   );
 }
 
@@ -477,8 +610,11 @@ export default function Home() {
   const board = (liveBoard ?? []).map((entry) => ({
     rank: entry.rank,
     name: entry.name,
-    value: formatMetricValue(metric, entry.value),
+    value: entry.value,
+    colorHex: entry.colorHex,
   }));
+  const boardRef = useRef(null);
+  const boardInView = useInView(boardRef);
   const columnLabel = METRICS.find((item) => item.key === metric).column;
 
   function navigate(id) {
@@ -653,64 +789,52 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="elite-layout">
+            <div className={`elite-layout${boardInView ? " in-view" : ""}`} ref={boardRef}>
               <div className="podium">
-                {[2, 1, 3].map(
-                  (place) =>
-                    board[place - 1] && (
-                      <PodiumCard key={place} runner={board[place - 1]} rank={place} />
-                    )
-                )}
+                {liveBoard
+                  ? [2, 1, 3].map((place) => (
+                      <PodiumStep
+                        key={`${metric}-${place}`}
+                        runner={board[place - 1]}
+                        rank={place}
+                        metric={metric}
+                        play={boardInView}
+                      />
+                    ))
+                  : [2, 1, 3].map((place) => (
+                      <div key={place} className={`podium-step podium-${place}`}>
+                        <div className="step-info" />
+                        <div className="skeleton step" style={{ height: place === 1 ? 150 : place === 2 ? 105 : 75 }} />
+                      </div>
+                    ))}
               </div>
 
               <div className="rankings-panel">
                 <div className="rankings-heading">
                   <h3>TOP RUNNERS ↗</h3>
-
-                  <div className="metric-tabs" role="tablist" aria-label="Leaderboard">
-                    {METRICS.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={metric === item.key}
-                        className={metric === item.key ? "active" : ""}
-                        onClick={() => setMetric(item.key)}
-                      >
-                        {item.tab}
-                      </button>
-                    ))}
-                  </div>
+                  <MetricSwitch metric={metric} onChange={setMetric} />
                 </div>
 
                 {liveBoard ? (
-                  <div className="table-scroll">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>RANK</th>
-                          <th>RUNNER</th>
-                          <th>{columnLabel}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {board.map((row) => (
-                          <tr key={`${row.rank}-${row.name}`}>
-                            <td>#{String(row.rank).padStart(2, "0")}</td>
-                            <td className="runner-name">{row.name}</td>
-                            <td className="accent">{row.value}</td>
-                          </tr>
-                        ))}
-                        {board.length === 0 && (
-                          <tr>
-                            <td colSpan={3}>No runs yet</td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                  <ol className="rank-list" aria-label={`Top runners by ${columnLabel.toLowerCase()}`}>
+                    {Array.from({ length: Math.max(MIN_ROWS, board.length) }, (_, i) => (
+                      <RankRow
+                        key={`${metric}-${i}`}
+                        rank={i + 1}
+                        runner={board[i]}
+                        leaderValue={board[0]?.value ?? 0}
+                        metric={metric}
+                        play={boardInView}
+                      />
+                    ))}
+                  </ol>
                 ) : (
-                  <LiveStatus waking={boardWaking} />
+                  <>
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <div key={i} className="skeleton row" />
+                    ))}
+                    <LiveStatus waking={boardWaking} skeleton={false} />
+                  </>
                 )}
               </div>
             </div>
