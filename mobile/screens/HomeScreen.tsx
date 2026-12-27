@@ -9,7 +9,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as Location from 'expo-location';
 
+import BackgroundLocationExplainer from '../components/BackgroundLocationExplainer';
 import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
 import RunResultScreen from '../components/RunResultScreen';
@@ -18,6 +20,7 @@ import { useMapTerritories } from '../hooks/useMapTerritories';
 import { useMyPicture } from '../hooks/useMyPicture';
 import { useNewLand } from '../hooks/useNewLand';
 import { RunStatus, useRunTracking } from '../hooks/useRunTracking';
+import { hasSeen, markSeen } from '../services/firstRun';
 import { summarizeOwnLand } from '../services/runStats';
 import { colors } from '../theme/tokens';
 
@@ -77,6 +80,29 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
     0,
     ownLand.areaSquareMeters - (landAtStartRef.current ?? ownLand.areaSquareMeters)
   );
+  // Before the first START, explain why background location is needed. It
+  // is skipped once seen, or when the permission is already granted. START
+  // itself (and its permission prompts) is unchanged: run.startRun().
+  const [explainerOpen, setExplainerOpen] = useState(false);
+  const handleStart = async () => {
+    try {
+      const seen = await hasSeen('backgroundExplainerSeen');
+      const permission = await Location.getBackgroundPermissionsAsync();
+      if (!seen && permission.status !== 'granted') {
+        setExplainerOpen(true);
+        return;
+      }
+    } catch (error) {
+      console.log('Background explainer check failed:', error);
+    }
+    run.startRun();
+  };
+  const continueFromExplainer = () => {
+    setExplainerOpen(false);
+    void markSeen('backgroundExplainerSeen');
+    run.startRun();
+  };
+
   const closeResult = () => {
     landAtStartRef.current = null;
     run.dismissRunResult();
@@ -122,12 +148,18 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
           loading={run.loading}
           startingRun={run.startingRun}
           restoringRun={run.restoringRun}
-          onStart={run.startRun}
+          onStart={handleStart}
           onPause={run.pauseRun}
         onResume={run.resumeRun}
         onFinish={run.finishRun}
       />
       </View>
+
+      <BackgroundLocationExplainer
+        visible={explainerOpen}
+        onContinue={continueFromExplainer}
+        onNotNow={() => setExplainerOpen(false)}
+      />
 
       <RunResultScreen
         result={run.runResult}

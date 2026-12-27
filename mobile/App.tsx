@@ -11,6 +11,7 @@ import RegisterScreen from './screens/RegisterScreen';
 import LoginScreen from './screens/LoginScreen';
 import { AppAlertHost, appAlert } from './components/AppAlert';
 import HomeScreen from './screens/HomeScreen';
+import WelcomeScreen from './screens/WelcomeScreen';
 import VerifyEmailScreen from './screens/VerifyEmailScreen';
 import ForgotPasswordScreen from './screens/ForgotPasswordScreen';
 import VerifyResetOtpScreen from './screens/VerifyResetOtpScreen';
@@ -21,6 +22,7 @@ import BottomTabBar, { MainTab } from './components/BottomTabBar';
 import LoadingScreen from './components/LoadingScreen';
 import FadeIn from './components/ui/FadeIn';
 import { colors, fonts } from './theme/tokens';
+import { hasSeen, markSeen } from './services/firstRun';
 import {
   Runner,
   clearTokens,
@@ -65,6 +67,8 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [runner, setRunner] = useState<Runner | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  // Welcome slides: first launch only, before Login.
+  const [showWelcome, setShowWelcome] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
   const [resetEmail, setResetEmail] = useState('');
   const [resetToken, setResetToken] = useState('');
@@ -73,13 +77,19 @@ function AppContent() {
     const restore = async () => {
       try {
         const restoredRunner = await restoreSession();
-        if (!restoredRunner) return;
+        if (!restoredRunner) {
+          setShowWelcome(!(await hasSeen('welcomeSeen')));
+          return;
+        }
 
+        // Someone already signed in has no need for the welcome slides.
+        void markSeen('welcomeSeen');
         setRunner(restoredRunner);
         setScreen('home');
       } catch {
         // A temporary network error should not delete saved tokens.
         console.log('Unable to restore session.');
+        setShowWelcome(!(await hasSeen('welcomeSeen')));
       } finally {
         setCheckingSession(false);
       }
@@ -238,6 +248,17 @@ function AppContent() {
         onResetCancelled={() => {
           clearPasswordReset();
           setScreen('login');
+        }}
+      />
+    );
+  }
+
+  if (screen === 'login' && showWelcome) {
+    return (
+      <WelcomeScreen
+        onFinish={() => {
+          void markSeen('welcomeSeen');
+          setShowWelcome(false);
         }}
       />
     );
