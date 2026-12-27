@@ -2,7 +2,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 
 const navigation = [
@@ -162,29 +162,41 @@ const escapeHtml = (text) =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // Leaflet needs the browser, so the map is loaded on the client only.
-// Dark Esri tiles, one polygon per territory in the owner's colour (25% fill,
-// 2 px edge), holes cut out, popup with owner, area and the shield tag.
+// OpenStreetMap tiles darkened with CSS, one polygon per territory in the
+// owner's colour (30% fill, 2.5 px edge, soft glow), holes cut out, popup with
+// owner, area and the shield tag. The camera tours the territories until the
+// visitor touches the map; one chip per owner flies to that owner's land.
+const TOUR_EVERY_MS = 6000;
+const FLY_SECONDS = 1.5;
+const TOUR_ZOOM = 16;
+
 const TerritoryMap = dynamic(
   async () => {
-    const { MapContainer, TileLayer, Polygon, Marker, Popup, useMap } = await import("react-leaflet");
-    const { divIcon } = await import("leaflet");
-
-    // Zooms to all territories once, when the map first shows them. The
-    // minute refresh does not move the map again, so a visitor's own zoom and
-    // position are kept. With no territories the map stays on Karachi.
-    function FitBounds({ territories }) {
-      const map = useMap();
-      useEffect(() => {
-        const points = territories.flatMap((t) =>
-          t.boundary.map((p) => [p.latitude, p.longitude])
-        );
-        if (points.length > 0) map.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [map]);
-      return null;
-    }
+    const { MapContainer, TileLayer, Polygon, Marker, Popup, ZoomControl } = await import("react-leaflet");
+    const { divIcon, latLngBounds } = await import("leaflet");
 
     const toRing = (ring) => ring.map((p) => [p.latitude, p.longitude]);
+    const boundsOf = (t) => latLngBounds(toRing(t.boundary));
+    const boundsOfAll = (list) => latLngBounds(list.flatMap((t) => toRing(t.boundary)));
+    const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Moves the camera to some land: a smooth fly, or a plain jump when the
+    // visitor prefers reduced motion.
+    function goTo(map, bounds) {
+      const options = { padding: [40, 40], maxZoom: TOUR_ZOOM };
+      if (reducedMotion()) map.fitBounds(bounds, { ...options, animate: false });
+      else map.flyToBounds(bounds, { ...options, duration: FLY_SECONDS });
+    }
+
+    // One chip per owner. The API sends the most recently changed land first,
+    // so the first territory of an owner is the one the chip flies to.
+    function ownerChips(territories) {
+      const seen = new Map();
+      territories.forEach((t, index) => {
+        if (!seen.has(t.ownerLabel)) seen.set(t.ownerLabel, { label: t.ownerLabel, colorHex: t.colorHex, index });
+      });
+      return [...seen.values()];
+    }
 
     // Round badge with a crown above: owner initials, or a person icon for
     // "Anonymous profile". The border is the owner's colour.
@@ -217,39 +229,136 @@ const TerritoryMap = dynamic(
     }
 
     return function LeafletTerritoryMap({ territories }) {
+      const [map, setMap] = useState(null);
+      const [active, setActive] = useState(null); // "all", or an owner label
+      const [touring, setTouring] = useState(true);
+      const latest = useRef(territories);
+      latest.current = territories;
+
+      // Stops the tour for good as soon as the visitor drags, zooms or clicks.
+      useEffect(() => {
+        if (!map) return;
+        const stop = () => setTouring(false);
+        const container = map.getContainer();
+        const events = ["pointerdown", "wheel", "touchstart", "dblclick", "keydown"];
+        events.forEach((name) => container.addEventListener(name, stop, { passive: true }));
+        return () => events.forEach((name) => container.removeEventListener(name, stop));
+      }, [map]);
+
+      // Opening move: the most recent territory (reduced motion: show all land
+      // once and stay there). Runs once, when the first territories arrive; the
+      // minute refresh never moves the map again.
+      const opened = useRef(false);
+      useEffect(() => {
+        if (!map || opened.current || territories.length === 0) return;
+        opened.current = true;
+        if (reducedMotion()) {
+          map.fitBounds(boundsOfAll(territories), { padding: [40, 40], maxZoom: TOUR_ZOOM, animate: false });
+          setActive("all");
+          setTouring(false);
+        } else {
+          goTo(map, boundsOf(territories[0]));
+          setActive(territories[0].ownerLabel);
+        }
+      }, [map, territories]);
+
+      // The tour: every 6 s fly to the next territory.
+      useEffect(() => {
+        if (!map || !touring || reducedMotion()) return;
+        let next = 1;
+        const timer = setInterval(() => {
+          const list = latest.current;
+          if (list.length < 2) return;
+          const t = list[next % list.length];
+          next += 1;
+          goTo(map, boundsOf(t));
+          setActive(t.ownerLabel);
+        }, TOUR_EVERY_MS);
+        return () => clearInterval(timer);
+      }, [map, touring]);
+
+      const flyToOwner = (chip) => {
+        setTouring(false);
+        setActive(chip.label);
+        goTo(map, boundsOf(territories[chip.index]));
+      };
+
+      const showAll = () => {
+        setTouring(false);
+        setActive("all");
+        map.fitBounds(boundsOfAll(territories), {
+          padding: [40, 40],
+          maxZoom: TOUR_ZOOM,
+          animate: !reducedMotion(),
+        });
+      };
+
       return (
-        <MapContainer
-          center={KARACHI_CENTER}
-          zoom={11}
-          maxZoom={16}
-          className="territory-map"
-          aria-label="Karachi territories"
-        >
-          <TileLayer
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-            attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
-            maxZoom={16}
-          />
-          <TileLayer
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-            maxZoom={16}
-          />
-          {territories.map((t, index) => (
-            <Polygon
-              key={index}
-              positions={[toRing(t.boundary), ...(t.holes || []).map(toRing)]}
-              pathOptions={{ color: t.colorHex, weight: 2, fillColor: t.colorHex, fillOpacity: 0.25 }}
+        <>
+          {territories.length > 0 && (
+            <div className="map-chips" role="group" aria-label="Jump to an owner">
+              <button
+                type="button"
+                className={`map-chip${active === "all" ? " active" : ""}`}
+                onClick={showAll}
+              >
+                All
+              </button>
+              {ownerChips(territories).map((chip) => (
+                <button
+                  type="button"
+                  key={chip.label}
+                  title={chip.label}
+                  className={`map-chip${active === chip.label ? " active" : ""}`}
+                  onClick={() => flyToOwner(chip)}
+                >
+                  <span className="map-chip-dot" style={{ background: chip.colorHex }} />
+                  {chip.label === ANONYMOUS_LABEL ? "Anonymous" : ownerInitials(chip.label)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="map-stage">
+            <MapContainer
+              ref={setMap}
+              center={KARACHI_CENTER}
+              zoom={11}
+              maxZoom={19}
+              zoomControl={false}
+              className="territory-map"
+              aria-label="Karachi territories"
             >
-              <TerritoryPopup t={t} />
-            </Polygon>
-          ))}
-          {territories.map((t, index) => (
-            <Marker key={`badge-${index}`} position={badgePoint(t)} icon={ownerIcon(t)}>
-              <TerritoryPopup t={t} />
-            </Marker>
-          ))}
-          <FitBounds territories={territories} />
-        </MapContainer>
+              <TileLayer
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                attribution="&copy; OpenStreetMap contributors"
+                maxZoom={19}
+              />
+              <ZoomControl position="bottomright" />
+              {/* Glow: a wider, faint stroke under each territory. */}
+              {territories.map((t, index) => (
+                <Polygon
+                  key={`glow-${index}`}
+                  positions={[toRing(t.boundary), ...(t.holes || []).map(toRing)]}
+                  pathOptions={{ color: t.colorHex, weight: 9, opacity: 0.18, fill: false, interactive: false }}
+                />
+              ))}
+              {territories.map((t, index) => (
+                <Polygon
+                  key={index}
+                  positions={[toRing(t.boundary), ...(t.holes || []).map(toRing)]}
+                  pathOptions={{ color: t.colorHex, weight: 2.5, fillColor: t.colorHex, fillOpacity: 0.3 }}
+                >
+                  <TerritoryPopup t={t} />
+                </Polygon>
+              ))}
+              {territories.map((t, index) => (
+                <Marker key={`badge-${index}`} position={badgePoint(t)} icon={ownerIcon(t)}>
+                  <TerritoryPopup t={t} />
+                </Marker>
+              ))}
+            </MapContainer>
+          </div>
+        </>
       );
     };
   },

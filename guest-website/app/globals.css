@@ -1032,10 +1032,146 @@ th {
 }
 
 /* Leaflet map */
+.map-stage {
+  position: relative;
+}
+
 .territory-map {
-  height: 420px;
+  height: 520px;
   width: 100%;
   background: #121615;
+  font-family: "DM Sans", sans-serif;
+}
+
+@media (max-width: 720px) {
+  .territory-map {
+    height: 420px;
+  }
+}
+
+/* Dark OpenStreetMap: only the tile images are filtered, so badges, polygons
+   and popups keep their real colours. Invert + hue-rotate turns the light map
+   dark with the colours back in place, then saturation and brightness come
+   down. The green tint is a layer after the tiles, inside the tile pane. */
+.territory-map .leaflet-tile {
+  filter: invert(1) hue-rotate(180deg) saturate(0.35) brightness(0.8) contrast(0.95);
+}
+
+.territory-map .leaflet-tile-pane::after {
+  content: "";
+  position: absolute;
+  top: -50000px;
+  left: -50000px;
+  width: 100000px;
+  height: 100000px;
+  background: rgba(18, 48, 32, 0.45);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* Dark gradient fade on all four edges. Above the map panes, below the
+   zoom buttons and attribution. */
+.map-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, #0c1713, transparent 56px),
+    linear-gradient(to top, #0c1713, transparent 56px),
+    linear-gradient(to right, #0c1713, transparent 56px),
+    linear-gradient(to left, #0c1713, transparent 56px);
+}
+
+/* Round dark zoom buttons, bottom right */
+.territory-map .leaflet-control-zoom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 14px 14px 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.territory-map .leaflet-control-zoom a {
+  width: 38px;
+  height: 38px;
+  line-height: 36px;
+  background: #141b18;
+  color: #f5f8f2;
+  border: 1px solid #2c3932;
+  border-radius: 50%;
+  font-size: 20px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+.territory-map .leaflet-control-zoom a:hover,
+.territory-map .leaflet-control-zoom a:focus-visible {
+  background: #1b2420;
+  color: #c8ff42;
+  border-color: #c8ff42;
+}
+
+.territory-map .leaflet-control-zoom a.leaflet-disabled {
+  color: #a2aaa4;
+  opacity: 0.5;
+}
+
+.territory-map .leaflet-control-attribution {
+  background: rgba(12, 23, 19, 0.75);
+  color: #a2aaa4;
+  font-size: 10px;
+}
+
+.territory-map .leaflet-control-attribution a {
+  color: #c8ff42;
+}
+
+/* Owner chips above the map */
+.map-chips {
+  display: flex;
+  gap: 8px;
+  padding: 0 20px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.map-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.map-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.map-chip:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
+.map-chip.active {
+  background: var(--lime);
+  color: #0a0d0c;
+  border-color: var(--lime);
+}
+
+.map-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
 }
 
 /* Owner badge at the centre of each territory */
