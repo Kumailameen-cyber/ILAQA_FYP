@@ -1,6 +1,6 @@
 // Board .btn: primary (volt), secondary (outline) and danger (outline) buttons.
 
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -24,6 +24,7 @@ type ButtonProps = {
   loading?: boolean;
   disabled?: boolean;
   icon?: ReactNode;
+  iconAfter?: boolean; // icon after the label (board: "LOG IN ->")
   // Scale while pressed, e.g. 0.96 for START. Omit for no scale.
   pressScale?: number;
   style?: StyleProp<ViewStyle>;
@@ -38,12 +39,16 @@ export default function Button({
   loading = false,
   disabled = false,
   icon,
+  iconAfter = false,
   pressScale,
   style,
   labelStyle,
 }: ButtonProps) {
   const reduceMotion = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
+  // Pressed state kept here: an Animated Pressable drops a style FUNCTION
+  // ({ pressed }) => [...] on some phones, which lost every button style.
+  const [pressed, setPressed] = useState(false);
   const springTo = (toValue: number) => {
     if (!pressScale || reduceMotion) return;
     Animated.spring(scale, {
@@ -64,13 +69,19 @@ export default function Button({
   return (
     <AnimatedPressable
       onPress={onPress}
-      onPressIn={() => springTo(pressScale ?? 1)}
-      onPressOut={() => springTo(1)}
+      onPressIn={() => {
+        setPressed(true);
+        springTo(pressScale ?? 1);
+      }}
+      onPressOut={() => {
+        setPressed(false);
+        springTo(1);
+      }}
       disabled={inactive}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy: loading }}
       accessibilityLabel={label}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         small && styles.small,
         variant === 'primary' && styles.primary,
@@ -86,7 +97,7 @@ export default function Button({
         <ActivityIndicator color={textColor} />
       ) : (
         <>
-          {icon}
+          {!iconAfter && icon}
           <Text
             style={[
               styles.label,
@@ -97,6 +108,7 @@ export default function Button({
           >
             {label}
           </Text>
+          {iconAfter && icon}
         </>
       )}
     </AnimatedPressable>
