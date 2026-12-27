@@ -11,12 +11,14 @@ import {
   StyleSheet,
   Pressable,
   Switch,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import EditableProfileField from '../components/EditableProfileField';
 import ProfilePhoto from '../components/ProfilePhoto';
 import LoadingScreen from '../components/LoadingScreen';
+import WelcomeScreen from './WelcomeScreen';
 import DeleteAccount from '../components/DeleteAccount';
 import AppPopup, { MessagePopup, usePopup } from '../components/AppPopup';
 import { Button, Card } from '../components/ui';
@@ -55,6 +57,8 @@ export default function ProfileScreen({
   const [error, setError] = useState('');
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  // "How ILAQA works": the welcome slides again (does not touch the first-run flag).
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
   const { popup: notice, showPopup: showNotice, closePopup: closeNotice } =
     usePopup();
 
@@ -276,7 +280,7 @@ export default function ProfileScreen({
         <View style={styles.gridRow}>
           <Stat label="SHIELDED" amount={stats?.shieldedCount ?? null} />
           <Stat label="OPEN" amount={stats?.vulnerableCount ?? null} />
-          <Stat label="AREA RANK" value={stats ? formatRank(stats.areaRank) : '—'} />
+          <Stat label="AREA RANK" value={stats ? formatRank(stats.areaRank) : 'â€”'} />
         </View>
 
         {statsFailed && (
@@ -321,6 +325,21 @@ export default function ProfileScreen({
               ? new Date(profile.createdAt).toLocaleDateString()
               : 'Unknown'}
           </Text>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            style={styles.visibilityRow}
+            onPress={() => setShowHowItWorks(true)}
+            accessibilityRole="button"
+            accessibilityLabel="How ILAQA works"
+          >
+            <View style={styles.visibilityInfo}>
+              <Text style={styles.label}>HOW ILAQA WORKS</Text>
+              <Text style={[styles.value, styles.lastValue]}>Replay the welcome slides</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.text2} />
+          </Pressable>
         </Card>
 
         <DeleteAccount
@@ -328,6 +347,15 @@ export default function ProfileScreen({
           showNotice={showNotice}
         />
       </ScrollView>
+
+      <Modal
+        visible={showHowItWorks}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setShowHowItWorks(false)}
+      >
+        <WelcomeScreen onClose={() => setShowHowItWorks(false)} />
+      </Modal>
 
       <MessagePopup popup={notice} onClose={closeNotice} />
 
@@ -367,7 +395,7 @@ function BigTile({
         {label}
       </Text>
       {amount === null ? (
-        <Text style={valueStyle} numberOfLines={1}>—</Text>
+        <Text style={valueStyle} numberOfLines={1}>â€”</Text>
       ) : (
         <CountUp
           value={amount}
@@ -398,7 +426,7 @@ function Stat({
     <View style={styles.stat}>
       {amount === undefined || amount === null ? (
         <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-          {value ?? '—'}
+          {value ?? 'â€”'}
         </Text>
       ) : (
         <CountUp
