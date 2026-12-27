@@ -12,12 +12,18 @@ using ILAQA.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
+
+// ---------- Logs: JSON lines in production, readable text in Development ----------
+
+if (!builder.Environment.IsDevelopment())
+    builder.Logging.AddJsonConsole(JsonLoggingSetup.Configure);
 
 // ---------- Database (PostgreSQL + PostGIS) ----------
 
@@ -139,6 +145,12 @@ builder.Services.AddProblemDetails();
 
 builder.Services.Configure<ForwardedHeadersOptions>(ForwardedHeadersSetup.Configure);
 
+// ---------- Response compression (Brotli / gzip for JSON) ----------
+
+builder.Services.AddResponseCompression(ResponseCompressionSetup.Configure);
+builder.Services.Configure<BrotliCompressionProviderOptions>(ResponseCompressionSetup.ConfigureBrotli);
+builder.Services.Configure<GzipCompressionProviderOptions>(ResponseCompressionSetup.ConfigureGzip);
+
 // ---------- Rate limits ----------
 
 builder.Services.AddRateLimiter(options =>
@@ -227,6 +239,9 @@ var app = builder.Build();
 // First, so everything after it (HTTPS redirection, HSTS, rate limits) sees
 // the real client address and scheme.
 app.UseForwardedHeaders();
+
+// Before the error handler, so error bodies are compressed too.
+app.UseResponseCompression();
 
 app.UseExceptionHandler();
 
