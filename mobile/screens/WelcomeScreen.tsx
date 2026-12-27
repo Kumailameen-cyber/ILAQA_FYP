@@ -1,8 +1,10 @@
 // Welcome (board 02-04): shown whenever nobody is signed in (first launch,
-// after sign-out, after deleting the account). Three slides with the board's
-// pictures: swipe left/right, or they move on by themselves every 5 seconds
-// (paused while a finger is on them, off with "reduce motion").
-// CREATE ACCOUNT opens Sign up, LOG IN opens Log in; both stay on every slide.
+// after sign-out, after deleting the account). Three photo slides: swipe
+// left/right, or they move on by themselves every 5 seconds (paused while a
+// finger is on them, off with "reduce motion"). The photo fills the top of
+// the screen and fades to black behind the text.
+// SIGN UP opens Sign up (onCreateAccount), LOG IN opens Log in; both stay on
+// every slide. Every slide's text block has the same size and position.
 // Profile's "How it works" opens the same slides with onClose: then a single
 // CLOSE button replaces the two account buttons.
 
@@ -12,9 +14,11 @@ import {
   ImageSourcePropType,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  PixelRatio,
   ScrollView,
   StyleSheet,
   Text,
+  TextLayoutEventData,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -26,51 +30,47 @@ import { useReduceMotion } from '../hooks/useReduceMotion';
 import { colors, sizes, text } from '../theme/tokens';
 
 type Slide = {
-  // Every picture fills the whole screen; photos get a slightly stronger
-  // dark fade than the map so the white text stays readable.
-  kind: 'photo' | 'map';
   image: ImageSourcePropType;
   imageLabel: string;
-  caption?: boolean; // "RUN | EXPLORE | OWN"
-  underline?: boolean; // volt stroke under the title
+  // Two lines at most; the volt underline goes under the last word.
   title: string;
   body: string;
 };
 
 const SLIDES: Slide[] = [
   {
-    kind: 'photo',
     image: require('../assets/welcome/track.jpg'),
-    imageLabel: 'Aerial view of a runner on a red track',
-    caption: true,
-    underline: true,
-    title: 'Your city\nis the\nfield.',
-    body: 'Turn your runs into territory. Build your streak, protect your zone, and climb Karachi.',
+    imageLabel: 'A runner on a city street at night',
+    title: 'Your city\nis the field.',
+    body: 'Turn closed-loop runs into territory and climb the Karachi ranks.',
   },
   {
-    kind: 'photo',
     image: require('../assets/welcome/night.jpg'),
-    imageLabel: 'Runner sprinting through city lights at night',
+    imageLabel: 'A runner on an open road',
     title: 'Run a loop.\nOwn the block.',
-    body: 'Finish near where you started and the land inside is yours on the city map.',
+    body: 'Close a loop around a block and the land inside becomes yours.',
   },
   {
-    kind: 'map',
-    image: require('../assets/welcome/map.jpg'),
-    imageLabel: 'A block on the Karachi map filled in volt, shielded for 3 days',
+    image: require('../assets/welcome/mazar.jpg'),
+    imageLabel: 'The Mazar-e-Quaid in Karachi',
     title: 'Hold it.\nOr lose it.',
-    body: 'New land is shielded for 3 days. Keep running to keep it. Your live location is never public.',
+    body: 'Your land is shielded for 3 days after a run. Keep running to keep it.',
   },
 ];
 
-// Dark fades drawn as stretched PNGs (no gradient package needed).
+// The dark fade is a stretched PNG laid over the photo (no gradient package).
 const FADE_PHOTO = require('../assets/welcome/fade-photo.png');
-const FADE_MAP = require('../assets/welcome/fade-map.png');
 
 const AUTO_MS = 5000;
 const DOTS_HEIGHT = 6;
 const DOTS_GAP = 28; // dots to the first button
-const TEXT_GAP = 24; // text to the dots
+const TEXT_GAP = 24; // text block to the dots
+const PHOTO_SHARE = 0.68; // the photo covers this much of the screen height
+const TITLE_LINES = 2;
+const BODY_LINES = 3;
+const BODY_MAX_SCALE = 1.3;
+const UNDERLINE_ROOM = 10; // space under the title for the volt underline
+const LONGEST_TITLE_LINE = 14; // characters, "OWN THE BLOCK."
 
 type WelcomeScreenProps =
   | { onCreateAccount: () => void; onLogIn: () => void; onClose?: undefined }
@@ -91,9 +91,17 @@ export default function WelcomeScreen({ onCreateAccount, onLogIn, onClose }: Wel
   const footerHeight = insets.bottom + 24 + buttonsHeight + DOTS_GAP + DOTS_HEIGHT;
   const textBottom = footerHeight + TEXT_GAP;
 
-  // Titles shrink a little on narrow phones so "YOUR CITY" fits on one line.
-  const bigTitle = Math.min(50, Math.floor(width * 0.125));
-  const smallTitle = Math.min(46, Math.floor(width * 0.116));
+  // One title size for all slides, from the width, so the longest line fits;
+  // adjustsFontSizeToFit is the safety net. The title never grows with the
+  // phone's font size (it shrinks to fit instead); the body grows up to 1.3x
+  // and its box grows with it, so nothing overlaps.
+  const titleSize = Math.min(
+    44,
+    Math.floor((width - sizes.screenPadding * 2) / (LONGEST_TITLE_LINE * 0.68))
+  );
+  const bodyScale = Math.min(PixelRatio.getFontScale(), BODY_MAX_SCALE);
+  const bodySize = height < 700 ? 15 : 16; // small phones
+  const bodyLine = Math.round(bodySize * 1.45 * bodyScale);
 
   useEffect(() => {
     if (reduceMotion || touching) return;
@@ -132,32 +140,26 @@ export default function WelcomeScreen({ onCreateAccount, onLogIn, onClose }: Wel
       >
         {SLIDES.map((slide, slideIndex) => (
           <View key={slideIndex} style={{ width, height }}>
-            <SlideBackground slide={slide} width={width} height={height} />
+            <SlideBackground slide={slide} width={width} height={Math.round(height * PHOTO_SHARE)} />
             <View
               style={[styles.textBlock, { bottom: textBottom }]}
               accessible
               accessibilityLabel={`${slide.title.replace(/\n/g, ' ')} ${slide.body}`}
             >
-              {slide.caption && (
-                <Text style={styles.caption}>
-                  RUN <Text style={styles.captionBar}>|</Text> EXPLORE{' '}
-                  <Text style={styles.captionBar}>|</Text> OWN
-                </Text>
-              )}
+              <Text style={styles.caption} maxFontSizeMultiplier={1.2}>
+                Run. Explore. Own.
+              </Text>
+              <SlideTitle title={slide.title} size={titleSize} />
               <Text
                 style={[
-                  styles.title,
-                  slide.caption && styles.titleAfterCaption,
-                  {
-                    fontSize: slideIndex === 0 ? bigTitle : smallTitle,
-                    lineHeight: (slideIndex === 0 ? bigTitle : smallTitle) * 0.96,
-                  },
+                  styles.body,
+                  { fontSize: bodySize, lineHeight: bodyLine, height: bodyLine * BODY_LINES },
                 ]}
+                numberOfLines={BODY_LINES}
+                maxFontSizeMultiplier={BODY_MAX_SCALE}
               >
-                {slide.title}
+                {slide.body}
               </Text>
-              {slide.underline && <View style={styles.underline} />}
-              <Text style={styles.body}>{slide.body}</Text>
             </View>
           </View>
         ))}
@@ -179,19 +181,12 @@ export default function WelcomeScreen({ onCreateAccount, onLogIn, onClose }: Wel
         ) : (
           <>
             <Button
-              label="CREATE ACCOUNT"
+              label="SIGN UP"
               onPress={onCreateAccount}
               icon={<Ionicons name="arrow-forward" size={20} color={colors.onVolt} />}
               iconAfter
             />
-            <Button
-              label="LOG IN"
-              variant="secondary"
-              onPress={onLogIn}
-              style={styles.logIn}
-              icon={<Ionicons name="arrow-forward" size={20} color={colors.chalk} />}
-              iconAfter
-            />
+            <Button label="LOG IN" variant="secondary" onPress={onLogIn} style={styles.logIn} />
           </>
         )}
       </View>
@@ -199,6 +194,7 @@ export default function WelcomeScreen({ onCreateAccount, onLogIn, onClose }: Wel
   );
 }
 
+// The photo in the top part of the slide (cover) with the dark fade on it.
 function SlideBackground({ slide, width, height }: { slide: Slide; width: number; height: number }) {
   const box = { position: 'absolute' as const, left: 0, top: 0, width, height };
   return (
@@ -212,13 +208,53 @@ function SlideBackground({ slide, width, height }: { slide: Slide; width: number
         accessibilityLabel={slide.imageLabel}
       />
       <Image
-        source={slide.kind === 'photo' ? FADE_PHOTO : FADE_MAP}
+        source={FADE_PHOTO}
         style={box}
         resizeMode="stretch"
         accessibilityElementsHidden
         importantForAccessibility="no"
       />
     </>
+  );
+}
+
+// The title (two lines at most, shrinks to fit) with a volt underline under
+// its last word. The box is two lines high on every slide, so the text under
+// it does not move. The underline is placed from the measured last line, by
+// the share of its characters that the last word takes.
+function SlideTitle({ title, size }: { title: string; size: number }) {
+  const [underline, setUnderline] = useState<{ left: number; top: number; width: number } | null>(null);
+  const lineHeight = size;
+
+  const onTextLayout = (event: { nativeEvent: TextLayoutEventData }) => {
+    const lines = event.nativeEvent.lines;
+    const last = lines[lines.length - 1];
+    if (!last) return;
+    const lineText = last.text.trim();
+    const word = lineText.split(' ').pop() ?? '';
+    if (!lineText || !word) return;
+    const width = (last.width * word.length) / lineText.length;
+    setUnderline({
+      left: last.x + last.width - width,
+      top: last.y + last.height - 1,
+      width,
+    });
+  };
+
+  return (
+    <View style={[styles.titleBox, { height: lineHeight * TITLE_LINES + UNDERLINE_ROOM }]}>
+      <Text
+        style={[styles.title, { fontSize: size, lineHeight }]}
+        numberOfLines={TITLE_LINES}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+        maxFontSizeMultiplier={1}
+        onTextLayout={onTextLayout}
+      >
+        {title}
+      </Text>
+      {underline && <View style={[styles.underline, underline]} />}
+    </View>
   );
 }
 
@@ -239,28 +275,22 @@ const styles = StyleSheet.create({
   },
   caption: {
     ...text.caption,
-    color: colors.chalk,
+    color: colors.volt,
     fontSize: 12,
     letterSpacing: 1.7,
   },
-  captionBar: { color: colors.volt },
+  titleBox: { marginTop: 10 },
   title: { ...text.display, textTransform: 'uppercase' },
-  titleAfterCaption: { marginTop: 14 },
   underline: {
-    width: '58%',
-    height: 5,
-    borderRadius: 3,
-    marginTop: 10,
-    marginLeft: 22,
+    position: 'absolute',
+    height: 4,
+    borderRadius: 2,
     backgroundColor: colors.volt,
-    transform: [{ rotate: '-1deg' }],
   },
   body: {
     ...text.body,
-    color: colors.chalk,
-    fontSize: 16,
-    lineHeight: 23,
-    marginTop: 18,
+    color: colors.text2,
+    marginTop: 12,
     maxWidth: 330,
   },
   footer: {
