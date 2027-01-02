@@ -23,7 +23,8 @@ import DeleteAccount from '../components/DeleteAccount';
 import AppPopup, { MessagePopup, usePopup } from '../components/AppPopup';
 import { Button, Card } from '../components/ui';
 import CountUp from '../components/ui/CountUp';
-import { authFetch, errorMessage, readErrorMessage } from '../services/api';
+import { authFetch, responseFailure } from '../services/api';
+import { failureText, inlineFailureText } from '../services/errorText';
 import { MyStats, formatActiveTime, formatKm, formatRank, formatRankValue } from '../services/ranks';
 import { getActiveRunId } from '../services/runStorage';
 import { displayTicket, loadDisplay, saveDisplay } from '../services/displayStore';
@@ -76,13 +77,7 @@ export default function ProfileScreen({
     try {
       const response = await authFetch('/api/runner/me');
 
-      if (!response.ok) {
-        throw new Error(
-          response.status === 401
-            ? 'Your session has expired. Please log in again.'
-            : 'Unable to load your profile.'
-        );
-      }
+      if (!response.ok) throw await responseFailure(response);
 
       const data: RunnerProfile = await response.json();
       setProfile(data);
@@ -90,7 +85,8 @@ export default function ProfileScreen({
       // Keep the Home screen name in sync.
       onDisplayNameUpdated(data.displayName);
     } catch (err) {
-      setError(errorMessage(err, 'Something went wrong.'));
+      // Nothing to show when the session ended: the Welcome screen says it.
+      setError(inlineFailureText(err, "Couldn't load your profile.") ?? '');
     } finally {
       setLoading(false);
     }
@@ -141,7 +137,7 @@ export default function ProfileScreen({
     >
   ) => {
     if (!profile) {
-      throw new Error('Profile unavailable.');
+      throw new Error("Couldn't find your profile. Close the app and open it again.");
     }
 
     const updatedProfile = { ...profile, ...changes };
@@ -156,11 +152,7 @@ export default function ProfileScreen({
       }),
     });
 
-    if (!response.ok) {
-      throw new Error(
-        await readErrorMessage(response, 'Unable to update profile.')
-      );
-    }
+    if (!response.ok) throw await responseFailure(response);
 
     setProfile(updatedProfile);
 
@@ -177,11 +169,8 @@ export default function ProfileScreen({
     try {
       await updateProfile({ isProfilePublic: newValue });
     } catch (err) {
-      showNotice(
-        'error',
-        'UPDATE FAILED',
-        errorMessage(err, 'Unable to change profile visibility.')
-      );
+      const message = failureText(err, "Couldn't change your visibility. Try again.");
+      if (message) showNotice('error', 'UPDATE FAILED', message);
     } finally {
       setSavingVisibility(false);
     }
@@ -214,7 +203,7 @@ export default function ProfileScreen({
       <View style={styles.center}>
         <Ionicons name="alert-circle-outline" size={40} color={colors.danger} />
 
-        <Text style={styles.errorText}>{error || 'Profile not found.'}</Text>
+        <Text style={styles.errorText}>{error || "Couldn't load your profile. Try again."}</Text>
 
         <Button
           label="TRY AGAIN"

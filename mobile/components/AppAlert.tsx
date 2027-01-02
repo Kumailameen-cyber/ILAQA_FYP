@@ -57,7 +57,8 @@ export function AppAlertHost() {
   const cancel = buttons.find((button) => button.style === 'cancel');
   const action = buttons.find((button) => button !== cancel);
 
-  // Cancel + action: a confirm popup.
+  // Cancel + action: a confirm popup. The cancel button runs its own
+  // handler; the Android back key only closes the popup.
   if (cancel && action) {
     return (
       <AppPopup
@@ -68,7 +69,8 @@ export function AppAlertHost() {
         cancelText={cancel.text.toUpperCase()}
         confirmText={action.text.toUpperCase()}
         destructive={action.style === 'destructive'}
-        onClose={() => {
+        onClose={next}
+        onCancel={() => {
           next();
           cancel.onPress?.();
         }}

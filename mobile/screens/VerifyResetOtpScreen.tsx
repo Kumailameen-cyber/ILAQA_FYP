@@ -19,7 +19,8 @@ import { Button, Logo, OtpInput } from '../components/ui';
 import { authStyles } from '../components/authStyles';
 import { colors, fonts, text } from '../theme/tokens';
 import { useOtpCode } from '../hooks/useOtpCode';
-import { postJson, TOO_MANY_REQUESTS_MESSAGE } from '../services/api';
+import { postJson } from '../services/api';
+import { NO_CONNECTION_MESSAGE, TOO_MANY_REQUESTS_MESSAGE, failureMessage } from '../services/errorText';
 
 type Props = {
   email: string;
@@ -64,7 +65,7 @@ export default function VerifyResetOtpScreen({
       }
 
       if (!response.ok) {
-        showError(data?.message || 'Unable to verify code. Try again.');
+        showError(failureMessage(response.status, data?.message, "Couldn't check that code. Try again."));
         return;
       }
 
@@ -73,14 +74,14 @@ export default function VerifyResetOtpScreen({
         typeof data?.resetToken !== 'string' ||
         !data.resetToken
       ) {
-        showError('Verification was not confirmed. Please try again.');
+        showError("Couldn't check that code. Try again.");
         return;
       }
 
       // Pass the secure 15-minute reset token, not the six-digit OTP.
       onVerified(data.resetToken);
     } catch {
-      showError('Unable to connect to the server.');
+      showError(NO_CONNECTION_MESSAGE);
     } finally {
       setLoading(false);
     }
@@ -103,7 +104,7 @@ export default function VerifyResetOtpScreen({
       }
 
       if (!response.ok) {
-        showError(data?.message || 'Unable to request a new code.');
+        showError(failureMessage(response.status, data?.message, "Couldn't send a new code. Try again."));
         return;
       }
 
@@ -115,7 +116,7 @@ export default function VerifyResetOtpScreen({
         'If a password reset is available for this email, a code will be sent. Check your inbox.'
       );
     } catch {
-      showError('Unable to connect to the server.');
+      showError(NO_CONNECTION_MESSAGE);
     } finally {
       setResending(false);
     }

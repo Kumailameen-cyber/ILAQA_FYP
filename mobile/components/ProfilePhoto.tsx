@@ -18,7 +18,8 @@ import AppPopup, { PopupMessage } from './AppPopup';
 import RunnerAvatar from './RunnerAvatar';
 import { Button } from './ui';
 import { colors, fonts, radius, text } from '../theme/tokens';
-import { authFetch, errorMessage, readErrorMessage } from '../services/api';
+import { authFetch, responseFailure } from '../services/api';
+import { failureText } from '../services/errorText';
 import { declaredPhotoType } from '../services/photoUpload';
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -74,7 +75,8 @@ export default function ProfilePhoto({
       // Cropping only opens the preview. It does not upload.
       setSelectedPhoto(image);
     } catch (err) {
-      showNotice('error', 'PHOTO SELECTION FAILED', errorMessage(err, 'Could not select photo.'));
+      console.log('Photo selection failed:', err);
+      showNotice('error', 'PHOTO SELECTION FAILED', "Couldn't open that picture. Try another one.");
     }
   };
 
@@ -89,7 +91,8 @@ export default function ProfilePhoto({
       // real file.
       const file = new File(selectedPhoto.uri);
       if (!declaredPhotoType(file.type)) {
-        throw new Error('Please choose a JPEG, PNG or WebP picture.');
+        showNotice('error', 'UPLOAD FAILED', 'Please choose a JPEG, PNG or WebP picture.');
+        return;
       }
 
       const formData = new FormData();
@@ -100,18 +103,15 @@ export default function ProfilePhoto({
         body: formData,
       });
 
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, 'Unable to upload profile picture.')
-        );
-      }
+      if (!response.ok) throw await responseFailure(response);
 
       const data = await response.json();
       onPictureChanged(data.profilePictureUrl);
       setSelectedPhoto(null);
       showNotice('success', 'PHOTO UPDATED', 'Profile picture updated!');
     } catch (err) {
-      showNotice('error', 'UPLOAD FAILED', errorMessage(err, 'Something went wrong.'));
+      const message = failureText(err, "Couldn't upload your picture. Try again.");
+      if (message) showNotice('error', 'UPLOAD FAILED', message);
     } finally {
       setUploadingPicture(false);
     }
@@ -127,16 +127,13 @@ export default function ProfilePhoto({
         method: 'DELETE',
       });
 
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, 'Unable to remove profile picture.')
-        );
-      }
+      if (!response.ok) throw await responseFailure(response);
 
       onPictureChanged(null);
       showNotice('success', 'PHOTO REMOVED', 'Profile picture removed.');
     } catch (err) {
-      showNotice('error', 'REMOVE FAILED', errorMessage(err, 'Something went wrong.'));
+      const message = failureText(err, "Couldn't remove your picture. Try again.");
+      if (message) showNotice('error', 'REMOVE FAILED', message);
     } finally {
       setUploadingPicture(false);
     }

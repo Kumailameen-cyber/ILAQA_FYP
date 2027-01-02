@@ -13,7 +13,8 @@ export function afterResponse(
 export type RefreshOutcome =
   | { ok: true }
   // status is null when no answer came (offline, timeout).
-  | { ok: false; status: number | null; noToken?: boolean };
+  // code is the server's reason for a refusal (for example SESSION_REPLACED).
+  | { ok: false; status: number | null; noToken?: boolean; code?: string };
 
 // After a refresh attempt:
 // - retry: new token saved, send the request again.

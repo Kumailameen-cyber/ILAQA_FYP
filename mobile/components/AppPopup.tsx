@@ -15,7 +15,11 @@ type AppPopupProps = {
   type: PopupType;
   title: string;
   message: string;
+  // Android back key: only closes the popup.
   onClose: () => void;
+  // The cancel button. Defaults to onClose. Use it when the cancel button does
+  // something the back key must not do.
+  onCancel?: () => void;
   onConfirm?: () => void;
   confirmText?: string;
   cancelText?: string;
@@ -44,6 +48,7 @@ export default function AppPopup({
   title,
   message,
   onClose,
+  onCancel,
   onConfirm,
   confirmText = 'CONFIRM',
   cancelText = 'CANCEL',
@@ -73,7 +78,7 @@ export default function AppPopup({
               <Button
                 label={cancelText}
                 variant="secondary"
-                onPress={onClose}
+                onPress={onCancel ?? onClose}
                 disabled={loading}
                 style={styles.action}
               />

@@ -11,7 +11,8 @@ import { Button, OtpInput } from '../components/ui';
 import { authStyles } from '../components/authStyles';
 import { colors, fonts, text } from '../theme/tokens';
 import { useOtpCode } from '../hooks/useOtpCode';
-import { postJson, TOO_MANY_REQUESTS_MESSAGE } from '../services/api';
+import { postJson } from '../services/api';
+import { NO_CONNECTION_MESSAGE, TOO_MANY_REQUESTS_MESSAGE, failureMessage } from '../services/errorText';
 
 type Props = {
   email: string;
@@ -74,13 +75,13 @@ export default function VerifyEmailScreen({
 
       if (!response.ok) {
         if (checkRegistrationExpired(response.status, data?.message)) return;
-        showError(data?.message || 'Verification failed. Check your code.');
+        showError(failureMessage(response.status, data?.message, 'Verification failed. Check your code.'));
         return;
       }
 
       onVerified();
     } catch {
-      showError('Cannot connect to the server. Try again.');
+      showError(NO_CONNECTION_MESSAGE);
     } finally {
       setLoading(false);
     }
@@ -105,7 +106,7 @@ export default function VerifyEmailScreen({
 
       if (!response.ok) {
         if (checkRegistrationExpired(response.status, data?.message)) return;
-        showError(data?.message || 'Unable to resend code.');
+        showError(failureMessage(response.status, data?.message, "Couldn't send a new code. Try again."));
         return;
       }
 
@@ -117,7 +118,7 @@ export default function VerifyEmailScreen({
         'If verification is required, a new code will be sent. Check your inbox.'
       );
     } catch {
-      showError('Connection failed. Try again.');
+      showError(NO_CONNECTION_MESSAGE);
     } finally {
       setResending(false);
     }
