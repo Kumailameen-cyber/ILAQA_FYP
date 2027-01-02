@@ -19,6 +19,8 @@ public sealed class ApiException(int statusCode, object? body = null)
     public static ApiException BadRequest(string message) => new(StatusCodes.Status400BadRequest, new ErrorResponse(message));
     public static ApiException NotFound(string message) => new(StatusCodes.Status404NotFound, new ErrorResponse(message));
     public static ApiException Unauthorized(string message) => new(StatusCodes.Status401Unauthorized, new ErrorResponse(message));
+    public static ApiException Unauthorized(string message, string code) =>
+        new(StatusCodes.Status401Unauthorized, new ErrorResponse(message) { Code = code });
     public static ApiException Conflict(string message) => new(StatusCodes.Status409Conflict, new ErrorResponse(message));
     public static ApiException TooManyRequests(string message, TimeSpan? retryAfter = null) =>
         new(StatusCodes.Status429TooManyRequests, new ErrorResponse(message))
@@ -46,6 +48,17 @@ public sealed record ErrorResponse(string Message)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? RegistrationExpired { get; init; }
+
+    // Machine-readable reason the app can act on (see ErrorCodes).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Code { get; init; }
+}
+
+// Values of ErrorResponse.Code. The app matches these texts, so do not rename them.
+public static class ErrorCodes
+{
+    // The refresh token belongs to a session that another login replaced.
+    public const string SessionReplaced = "SESSION_REPLACED";
 }
 
 public sealed record MessageResponse(string Message);
