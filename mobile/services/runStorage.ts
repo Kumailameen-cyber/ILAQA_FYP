@@ -47,7 +47,7 @@ type RunSyncRecord = {
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 let initializationPromise: Promise<void> | null = null;
 
-async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
+export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise)
     databasePromise = SQLite.openDatabaseAsync(DATABASE_NAME);
   return databasePromise;

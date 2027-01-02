@@ -10,6 +10,7 @@ import {
   formatLandArea,
   formatPace,
 } from '../services/runStats';
+import { landText } from '../services/displayCache';
 import { colors, fonts, radius, sizes, text } from '../theme/tokens';
 import { Button } from './ui';
 import CountUp from './ui/CountUp';
@@ -18,11 +19,13 @@ type RunPanelProps = {
   runStatus: RunStatus;
   locationError: string;
   syncMessage: string;
+  // Shown when the land figures come from the phone or the refresh failed.
+  dataNotice: string | null;
   distanceMeters: number;
   elapsedSeconds: number;
-  // "Your land" tiles (idle).
-  landSquareMeters: number;
-  territoryCount: number;
+  // "Your land" tiles (idle). null = not known yet: shown as a dash, never 0.
+  landSquareMeters: number | null;
+  territoryCount: number | null;
   // Start stays disabled while any of these is true.
   loading: boolean;
   startingRun: boolean;
@@ -37,6 +40,7 @@ export default function RunPanel({
   runStatus,
   locationError,
   syncMessage,
+  dataNotice,
   distanceMeters,
   elapsedSeconds,
   landSquareMeters,
@@ -54,6 +58,7 @@ export default function RunPanel({
   return (
     <View style={styles.panel}>
       {!!syncMessage && <Text style={styles.syncText}>{syncMessage}</Text>}
+      {!!dataNotice && <Text style={styles.syncText}>{dataNotice}</Text>}
       {locationError ? (
         <Text style={styles.errorText}>{locationError}</Text>
       ) : null}
@@ -64,13 +69,18 @@ export default function RunPanel({
             <View>
               <Text style={text.caption}>Your land</Text>
               <Text style={styles.landNumber}>
-                {formatLandArea(landSquareMeters)}{' '}
-                <Text style={styles.landUnit}>m²</Text>
+                {landText(landSquareMeters, formatLandArea)}
+                {landSquareMeters !== null && ' '}
+                {landSquareMeters !== null && <Text style={styles.landUnit}>m²</Text>}
               </Text>
             </View>
             <View style={styles.landRight}>
               <Text style={text.caption}>Territories</Text>
-              <CountUp value={territoryCount} style={styles.landNumber} />
+              {territoryCount === null ? (
+                <Text style={styles.landNumber}>—</Text>
+              ) : (
+                <CountUp value={territoryCount} style={styles.landNumber} />
+              )}
             </View>
           </View>
 

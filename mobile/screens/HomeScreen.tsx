@@ -43,7 +43,7 @@ function gpsPill(runStatus: RunStatus, hasLocation: boolean) {
 }
 
 export default function HomeScreen({ runnerId }: HomeScreenProps) {
-  const { savedTerritories, loaded, refreshTerritories } =
+  const { savedTerritories, loaded, hasKnownLand, refreshNotice, refreshTerritories } =
     useMapTerritories(runnerId);
   const newLand = useNewLand(savedTerritories, loaded);
   // My own land shows my profile picture on its badge; rivals are unchanged.
@@ -141,10 +141,11 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
           runStatus={run.runStatus}
           locationError={run.locationError}
           syncMessage={run.syncMessage}
+          dataNotice={refreshNotice}
           distanceMeters={run.distanceMeters}
           elapsedSeconds={run.elapsedSeconds}
-          landSquareMeters={ownLand.areaSquareMeters}
-          territoryCount={ownLand.count}
+          landSquareMeters={hasKnownLand ? ownLand.areaSquareMeters : null}
+          territoryCount={hasKnownLand ? ownLand.count : null}
           loading={run.loading}
           startingRun={run.startingRun}
           restoringRun={run.restoringRun}

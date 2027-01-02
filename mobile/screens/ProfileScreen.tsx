@@ -26,6 +26,9 @@ import CountUp from '../components/ui/CountUp';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
 import { MyStats, formatActiveTime, formatKm, formatRank, formatRankValue } from '../services/ranks';
 import { getActiveRunId } from '../services/runStorage';
+import { displayTicket, loadDisplay, saveDisplay } from '../services/displayStore';
+import { refreshLabel } from '../services/displayCache';
+import { FailureKind, failureKind } from '../services/requestFailure';
 import { colors, fonts, radius, sizes, text } from '../theme/tokens';
 
 type RunnerProfile = {
@@ -40,19 +43,23 @@ type RunnerProfile = {
 };
 
 type ProfileScreenProps = {
+  // For the stats kept on the phone (display only).
+  runnerId: string;
   onDisplayNameUpdated: (newName: string) => void;
   onAccountDeleted: () => Promise<void>;
   onLogout: () => void;
 };
 
 export default function ProfileScreen({
+  runnerId,
   onDisplayNameUpdated,
   onAccountDeleted,
   onLogout,
 }: ProfileScreenProps) {
   const [profile, setProfile] = useState<RunnerProfile | null>(null);
   const [stats, setStats] = useState<MyStats | null>(null);
-  const [statsFailed, setStatsFailed] = useState(false);
+  // How the latest stats load failed ('none' = it worked).
+  const [statsFailure, setStatsFailure] = useState<'none' | FailureKind>('none');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [savingVisibility, setSavingVisibility] = useState(false);
@@ -89,22 +96,37 @@ export default function ProfileScreen({
     }
   };
 
-  // My numbers. If this fails the tiles show dashes and a retry button.
+  // My numbers. If this fails the tiles show the last numbers saved on the
+  // phone (display only), or dashes when there are none, with a retry button.
   const loadStats = useCallback(async () => {
-    setStatsFailed(false);
+    setStatsFailure('none');
+    // Remembered now: a sign-out before the answer arrives cancels the save.
+    const ticket = displayTicket(runnerId);
+
+    const showSavedStats = async () => {
+      const saved = await loadDisplay('stats', runnerId);
+      if (saved && typeof saved === 'object') {
+        setStats((current) => current ?? (saved as MyStats));
+      }
+    };
+
     try {
       const response = await authFetch('/api/stats/me');
       if (!response.ok) {
         console.log('ILAQA stats failed: HTTP', response.status);
-        setStatsFailed(true);
+        setStatsFailure('server');
+        await showSavedStats();
         return;
       }
-      setStats(await response.json());
+      const data: MyStats = await response.json();
+      setStats(data);
+      void saveDisplay('stats', data, ticket);
     } catch (err) {
       console.log('ILAQA stats failed:', err);
-      setStatsFailed(true);
+      setStatsFailure(failureKind(err));
+      await showSavedStats();
     }
-  }, []);
+  }, [runnerId]);
 
   // Load once when the tab opens.
   useEffect(() => {
@@ -283,9 +305,11 @@ export default function ProfileScreen({
           <Stat label="AREA RANK" value={stats ? formatRank(stats.areaRank) : '—'} />
         </View>
 
-        {statsFailed && (
+        {statsFailure !== 'none' && (
           <View style={styles.statsError}>
-            <Text style={styles.statsErrorText}>Couldn&apos;t load stats.</Text>
+            <Text style={styles.statsErrorText}>
+              {refreshLabel(statsFailure, stats !== null) ?? "Couldn't load stats."}
+            </Text>
             <Button label="RETRY" variant="secondary" small onPress={loadStats} />
           </View>
         )}

@@ -2,6 +2,7 @@
 // points, end), retries offline, and loads the map territories.
 
 import { authorizedFetch } from './authRequest';
+import { ServerAnswerError } from './requestFailure';
 import {
   cacheConfirmedTerritories,
   ConfirmedTerritory,
@@ -245,7 +246,7 @@ export async function fetchSavedTerritories(): Promise<ConfirmedTerritory[]> {
   });
 
   if (!response.ok) {
-    throw new Error(
+    throw new ServerAnswerError(
       `Unable to fetch saved territories (HTTP ${response.status})`
     );
   }
@@ -253,7 +254,7 @@ export async function fetchSavedTerritories(): Promise<ConfirmedTerritory[]> {
   const territories = await response.json();
 
   if (!Array.isArray(territories)) {
-    throw new Error('Invalid territories response.');
+    throw new ServerAnswerError('Invalid territories response.');
   }
 
   return territories as ConfirmedTerritory[];

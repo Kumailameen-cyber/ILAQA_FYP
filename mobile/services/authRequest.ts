@@ -9,6 +9,7 @@ import { API_URL } from '../config/api';
 import { fetchWithTimeout } from './http';
 import { clearTokens, saveTokens } from './tokens';
 import { afterRefresh, afterResponse, RefreshOutcome } from './authDecision';
+import { ServerAnswerError } from './requestFailure';
 
 type RefreshResult = { accessToken: string } | { failed: RefreshOutcome };
 
@@ -106,5 +107,9 @@ async function failureError(outcome: RefreshOutcome): Promise<Error> {
     return new Error('You were signed out. Please log in again.');
   }
   if (decision === 'no-session') return new Error('Please log in again.');
+  // The server answered (429, 5xx) or nothing came back (offline, timeout).
+  if (!outcome.ok && outcome.status !== null) {
+    return new ServerAnswerError('The server could not refresh the session. Please try again.');
+  }
   return new Error('Could not reach the server. Please try again.');
 }
