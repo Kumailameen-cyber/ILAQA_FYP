@@ -7,6 +7,7 @@ import { authFetch, postJson } from './api';
 import { fetchWithTimeout } from './http';
 import { afterRestore, classifyRefresh } from './restoreDecision';
 import { clearTokens, saveTokens } from './tokens';
+import { NetworkError, RequestFailure } from './requestFailure';
 
 export { clearTokens, saveTokens };
 
@@ -164,10 +165,19 @@ export async function logoutOnServer(): Promise<void> {
   const refreshToken = await SecureStore.getItemAsync('refreshToken');
   if (!refreshToken) return;
 
-  const { response, data } = await postJson('/api/auth/logout', { refreshToken });
+  let result;
+  try {
+    result = await postJson('/api/auth/logout', { refreshToken });
+  } catch {
+    throw new NetworkError('Logout could not reach the server.');
+  }
+  const { response, data } = result;
 
   // If the session is already invalid (401), local logout is safe.
   if (!response.ok && response.status !== 401) {
-    throw new Error(data?.message || 'Server logout failed.');
+    throw new RequestFailure(
+      response.status,
+      typeof data?.message === 'string' ? data.message : null
+    );
   }
 }

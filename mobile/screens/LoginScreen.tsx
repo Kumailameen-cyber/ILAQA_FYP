@@ -18,6 +18,7 @@ import { Button, Logo, TextField } from '../components/ui';
 import { authStyles } from '../components/authStyles';
 import { colors, radius, text } from '../theme/tokens';
 import { postJson } from '../services/api';
+import { NO_CONNECTION_MESSAGE, TOO_MANY_REQUESTS_MESSAGE, failureMessage } from '../services/errorText';
 import { Runner, saveTokens } from '../services/session';
 
 type LoginScreenProps = {
@@ -75,9 +76,7 @@ export default function LoginScreen({
       });
 
       if (response.status === 429) {
-        showLoginError(
-          'Too many attempts. Please wait a minute before trying again.'
-        );
+        showLoginError(TOO_MANY_REQUESTS_MESSAGE);
         return;
       }
 
@@ -93,12 +92,14 @@ export default function LoginScreen({
           return;
         }
 
-        showLoginError(data?.message || 'Invalid email, username, or password.');
+        showLoginError(
+          failureMessage(response.status, data?.message, 'Invalid email, username, or password.')
+        );
         return;
       }
 
       if (!data?.accessToken || !data?.refreshToken || !data?.user) {
-        showLoginError('The server returned incomplete login details.');
+        showLoginError('Something went wrong. Please try again.');
         return;
       }
 
@@ -116,9 +117,7 @@ export default function LoginScreen({
       resetVerification();
       onLoginSuccess(loggedInRunner);
     } catch {
-      showLoginError(
-        'Unable to connect to the server. Check your connection and try again.'
-      );
+      showLoginError(NO_CONNECTION_MESSAGE);
     } finally {
       setLoading(false);
     }
@@ -149,21 +148,21 @@ export default function LoginScreen({
           return;
         }
 
-        showLoginError(
-          'Too many requests. Please wait a minute before trying again.'
-        );
+        showLoginError(TOO_MANY_REQUESTS_MESSAGE);
         return;
       }
 
       if (!response.ok) {
-        showLoginError(data?.message || 'Unable to send verification code.');
+        showLoginError(
+          failureMessage(response.status, data?.message, "Couldn't send the code. Try again.")
+        );
         return;
       }
 
       setPassword('');
       onVerifyEmail(verificationEmail);
     } catch {
-      showLoginError('Unable to connect to the server. Try again.');
+      showLoginError(NO_CONNECTION_MESSAGE);
     } finally {
       setLoading(false);
     }

@@ -6,10 +6,13 @@
 // the foreground watcher here only draws the live line on the map.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { appAlert } from '../components/AppAlert';
 import MapView, { LatLng } from 'react-native-maps';
 import * as Location from 'expo-location';
 import * as Crypto from 'expo-crypto';
+import { LocationIssue, locationAccess, needsWhyScreen } from '../services/locationAccess';
+import { hasSeen, markSeen } from '../services/firstRun';
 
 import {
   startBackgroundTracking,
@@ -103,6 +106,11 @@ export function useRunTracking({
     useState<Location.LocationObjectCoords | null>(null);
   const [loading, setLoading] = useState(true);
   const [locationError, setLocationError] = useState('');
+  // Why the run cannot start (location refused, GPS off, background refused):
+  // Home shows a screen with OPEN SETTINGS / NOT NOW while this is set.
+  const [locationIssue, setLocationIssue] = useState<LocationIssue | null>(null);
+  // The "why we need location" screen, shown before Android's first prompt.
+  const [whyOpen, setWhyOpen] = useState(false);
   const [runStatus, setRunStatus] = useState<RunStatus>('idle');
   const [routeSegments, setRouteSegments] = useState<LatLng[][]>([]);
   const [syncMessage, setSyncMessage] = useState('');
@@ -180,7 +188,7 @@ export function useRunTracking({
         })
         .catch((error) => {
           console.log('Finish queued for retry:', error);
-          setSyncMessage('Run saved locally. Finish sync pending.');
+          setSyncMessage("Run saved on your phone. It will finish uploading when you're online.");
           setResultSync(runId, 'queued');
         });
     },
@@ -207,52 +215,118 @@ export function useRunTracking({
     [stopGpsWatcher, clearRunFromScreen, sendFinish]
   );
 
-  // First GPS position when the screen opens.
-  useEffect(() => {
-    let active = true;
+  // The first GPS position (location is allowed and GPS is on).
+  const loadFirstPosition = useCallback(async () => {
+    try {
+      const currentLocation = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      setLocation(currentLocation.coords);
+      setLocationError('');
+      centerMap(
+        currentLocation.coords.latitude,
+        currentLocation.coords.longitude
+      );
+    } catch {
+      setLocationError("Can't find your position. Go outdoors and check GPS is on.");
+    }
+  }, [centerMap]);
 
-    const loadLocation = async () => {
+  // When the screen opens: explain first if Android is about to ask for the
+  // first time, then check location and GPS, then find the position. `explained`
+  // is true after the runner pressed CONTINUE on the explanation.
+  const openWithLocation = useCallback(
+    async (explained: boolean) => {
       try {
-        const permission = await Location.requestForegroundPermissionsAsync();
-
-        if (!active) return;
+        let permission = await Location.getForegroundPermissionsAsync();
 
         if (permission.status !== 'granted') {
-          setLocationError(
-            'Location permission denied. Enable location access in your phone settings.'
-          );
+          if (!explained && needsWhyScreen(permission, await hasSeen('locationExplainerSeen'))) {
+            setWhyOpen(true);
+            return;
+          }
+          // Android will not ask any more: only Settings can help.
+          if (!permission.canAskAgain) {
+            setLocationIssue('foreground-denied');
+            return;
+          }
+          permission = await Location.requestForegroundPermissionsAsync();
+        }
+
+        const enabled =
+          permission.status === 'granted' ? await Location.hasServicesEnabledAsync() : undefined;
+        const issue = locationAccess({
+          foreground: permission.status,
+          servicesEnabled: enabled,
+        });
+        if (issue !== 'ok') {
+          setLocationIssue(issue);
           return;
         }
 
-        const currentLocation = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
-        });
-
-        if (!active) return;
-
-        setLocation(currentLocation.coords);
-        centerMap(
-          currentLocation.coords.latitude,
-          currentLocation.coords.longitude
-        );
+        await loadFirstPosition();
       } catch {
-        if (active) {
-          setLocationError(
-            'Unable to get your GPS location. Check location services.'
-          );
-        }
+        setLocationError("Can't find your position. Go outdoors and check GPS is on.");
       } finally {
-        if (active) setLoading(false);
+        setLoading(false);
       }
-    };
+    },
+    [loadFirstPosition]
+  );
 
-    loadLocation();
-
+  useEffect(() => {
+    void openWithLocation(false);
     return () => {
-      active = false;
       stopGpsWatcher();
     };
-  }, [centerMap, stopGpsWatcher]);
+  }, [openWithLocation, stopGpsWatcher]);
+
+  // CONTINUE on the explanation: remember it, then Android's prompt comes.
+  const continueWhy = () => {
+    setWhyOpen(false);
+    void markSeen('locationExplainerSeen');
+    setLoading(true);
+    void openWithLocation(true);
+  };
+
+  // NOT NOW: no prompt. Pressing START later asks again.
+  const notNowWhy = () => {
+    setWhyOpen(false);
+    setLocationError('Location is off. Tap Start to allow it.');
+  };
+
+  // Check again when the app comes back (for example from Settings). A shown
+  // screen closes by itself once everything is allowed.
+  const hasPosition = location !== null;
+  useEffect(() => {
+    if (whyOpen || (locationIssue === null && hasPosition)) return;
+    const subscription = AppState.addEventListener('change', async (state) => {
+      if (state !== 'active') return;
+      try {
+        const foreground = await Location.getForegroundPermissionsAsync();
+        const enabled = await Location.hasServicesEnabledAsync();
+        const background =
+          locationIssue === 'background-denied'
+            ? (await Location.getBackgroundPermissionsAsync()).status
+            : undefined;
+        const issue = locationAccess({
+          foreground: foreground.status,
+          servicesEnabled: enabled,
+          background,
+        });
+        if (issue === 'ok') {
+          setLocationIssue(null);
+          setLocationError('');
+          if (locationIssue !== 'background-denied') await loadFirstPosition();
+        } else if (locationIssue !== null) {
+          setLocationIssue(issue);
+        }
+      } catch (error) {
+        console.log('Location re-check failed:', error);
+      }
+    });
+    return () => subscription.remove();
+  }, [whyOpen, locationIssue, hasPosition, loadFirstPosition]);
 
   // Upload the current run's GPS and retry unsent runs every 5 seconds.
   // SQLite keeps the GPS while the phone is offline.
@@ -298,7 +372,7 @@ export function useRunTracking({
         if (mounted) setSyncMessage('');
       } catch (error) {
         console.log('ILAQA: live territory sync pending:', error);
-        if (mounted) setSyncMessage('GPS saved locally. Server sync pending.');
+        if (mounted) setSyncMessage("Saved on your phone. Will upload when you're online.");
       } finally {
         busy = false;
       }
@@ -492,7 +566,7 @@ export function useRunTracking({
         await startBackgroundTracking();
       } catch (error) {
         console.error('Unable to restart background GPS:', error);
-        setSyncMessage('Background GPS needs attention. Check location permission.');
+        setSyncMessage('Background tracking is off. Check location access.');
       }
       await startGpsWatcher();
     } else {
@@ -578,36 +652,35 @@ export function useRunTracking({
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
 
-      if (permission.status !== 'granted') {
-        appAlert(
-          'warning',
-          'Location Required',
-          'Please enable location permission to start running.'
-        );
+      // Same checks in the same order as before; a problem now shows the
+      // OPEN SETTINGS screen instead of a popup.
+      const foregroundIssue = locationAccess({ foreground: permission.status });
+      if (foregroundIssue !== 'ok') {
+        setLocationIssue(foregroundIssue);
         return;
       }
+      setLocationError('');
 
       const enabled = await Location.hasServicesEnabledAsync();
-
-      if (!enabled) {
-        appAlert(
-          'warning',
-          'GPS Disabled',
-          'Please enable location services on your phone.'
-        );
+      const gpsIssue = locationAccess({
+        foreground: permission.status,
+        servicesEnabled: enabled,
+      });
+      if (gpsIssue !== 'ok') {
+        setLocationIssue(gpsIssue);
         return;
       }
 
       // Ask for background location before creating the run.
       const backgroundPermission =
         await Location.requestBackgroundPermissionsAsync();
-
-      if (backgroundPermission.status !== 'granted') {
-        appAlert(
-          'warning',
-          'Background Location Required',
-          'Please allow background location to record runs while your phone is locked.'
-        );
+      const backgroundIssue = locationAccess({
+        foreground: permission.status,
+        servicesEnabled: enabled,
+        background: backgroundPermission.status,
+      });
+      if (backgroundIssue !== 'ok') {
+        setLocationIssue(backgroundIssue);
         return;
       }
 
@@ -654,7 +727,7 @@ export function useRunTracking({
         .then(() => setSyncMessage(''))
         .catch((error) => {
           console.log('Run will sync when online:', error);
-          setSyncMessage('GPS saved locally. Server sync pending.');
+          setSyncMessage("Saved on your phone. Will upload when you're online.");
         });
 
       centerMap(initialLocation.coords.latitude, initialLocation.coords.longitude);
@@ -691,7 +764,7 @@ export function useRunTracking({
         }
       }
 
-      appAlert('error', 'GPS Error', 'Unable to start GPS tracking. Please try again.');
+      appAlert('error', 'Start failed', "Couldn't start your run. Try again.");
     } finally {
       setStartingRun(false);
     }
@@ -716,10 +789,12 @@ export function useRunTracking({
       await stopBackgroundTracking();
     } catch (error) {
       console.error('Unable to fully pause GPS:', error);
+      // The run is paused on screen; the buttons in this state are Resume
+      // and Finish, so the text names only those.
       appAlert(
         'warning',
-        'GPS Warning',
-        'Recording was disabled where possible. Check tracking before resuming.'
+        'Pause not complete',
+        'Tracking may not have stopped. Tap Resume to continue your run, or Finish to end it.'
       );
     } finally {
       busyRef.current = false;
@@ -731,7 +806,7 @@ export function useRunTracking({
     if (statusRef.current !== 'paused' || busyRef.current) return;
     const runId = activeRunIdRef.current;
     if (!runId) {
-      appAlert('error', 'Run Error', 'No active run was found.');
+      appAlert('error', 'Run error', 'No run in progress.');
       return;
     }
     busyRef.current = true;
@@ -759,7 +834,7 @@ export function useRunTracking({
       try { await setRunRecording(runId, false); } catch (e) { console.error(e); }
       try { await saveRunTiming(runId, elapsedBeforeSegmentRef.current, null); } catch (e) { console.error(e); }
       try { await stopBackgroundTracking(); } catch (e) { console.error(e); }
-      appAlert('error', 'GPS Error', 'Unable to resume GPS tracking.');
+      appAlert('error', 'Resume failed', "Couldn't resume tracking. Tap Resume to try again.");
     } finally {
       busyRef.current = false;
       setStartingRun(false);
@@ -808,7 +883,7 @@ export function useRunTracking({
             if (runId) sendFinish(runId);
           } catch (error) {
             console.error('Unable to finish run safely:', error);
-            appAlert('error', 'Finish Error', 'Could not fully stop tracking. Your run has not been cleared. Try Finish again.');
+            appAlert('error', 'Finish failed', "Couldn't finish your run. Your route is safe. Try Finish again.");
           } finally {
             busyRef.current = false;
             setStartingRun(false);
@@ -830,6 +905,11 @@ export function useRunTracking({
     location,
     loading,
     locationError,
+    locationIssue,
+    dismissLocationIssue: () => setLocationIssue(null),
+    whyOpen,
+    continueWhy,
+    notNowWhy,
     runStatus,
     routeSegments,
     syncMessage,

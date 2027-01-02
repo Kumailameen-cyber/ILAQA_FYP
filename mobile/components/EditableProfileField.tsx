@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { appAlert } from './AppAlert';
+import { failureText } from '../services/errorText';
 import { colors, fonts, radius, text } from '../theme/tokens';
 
 type EditableProfileFieldProps = {
@@ -59,13 +60,8 @@ export default function EditableProfileField({
       await onSave(newValue);
       setEditing(false);
     } catch (error) {
-      appAlert(
-        'error',
-        'Update failed',
-        error instanceof Error
-          ? error.message
-          : 'Something went wrong.'
-      );
+      const message = failureText(error, "Couldn't save your changes. Try again.");
+      if (message) appAlert('error', 'Update failed', message);
     } finally {
       setSaving(false);
     }

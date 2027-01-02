@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 
 import BackgroundLocationExplainer from '../components/BackgroundLocationExplainer';
+import LocationNotice from '../components/LocationNotice';
 import RunMap from '../components/RunMap';
 import RunPanel from '../components/RunPanel';
 import RunResultScreen from '../components/RunResultScreen';
@@ -22,6 +23,8 @@ import { useNewLand } from '../hooks/useNewLand';
 import { RunStatus, useRunTracking } from '../hooks/useRunTracking';
 import { hasSeen, markSeen } from '../services/firstRun';
 import { summarizeOwnLand } from '../services/runStats';
+import { issueScreen } from '../services/locationAccess';
+import { openLocationSettings } from '../services/locationSettings';
 import { colors } from '../theme/tokens';
 
 type HomeScreenProps = {
@@ -160,6 +163,42 @@ export default function HomeScreen({ runnerId }: HomeScreenProps) {
         visible={explainerOpen}
         onContinue={continueFromExplainer}
         onNotNow={() => setExplainerOpen(false)}
+      />
+
+      {/* Before Android's first location prompt: why it is needed. NOT NOW
+          does not open the prompt; START asks later. */}
+      <LocationNotice
+        visible={run.whyOpen}
+        icon="location-outline"
+        title={'Find you\non the map'}
+        intro="Next, Android asks to allow location. Here’s why ILAQA needs it:"
+        points={[
+          'Shows where you are on the map',
+          'Records your route only during a run you start',
+          'Never shown live to anyone',
+        ]}
+        primaryLabel="CONTINUE"
+        primaryIcon="arrow-forward"
+        secondaryLabel="NOT NOW"
+        onPrimary={run.continueWhy}
+        onSecondary={run.notNowWhy}
+      />
+
+      {/* Location or GPS is refused or off: OPEN SETTINGS, or NOT NOW to stay
+          on the map. The screen closes by itself when the app comes back and
+          everything is allowed. */}
+      <LocationNotice
+        visible={run.locationIssue !== null}
+        icon={run.locationIssue === 'gps-off' ? 'navigate-circle-outline' : 'location-outline'}
+        title={issueScreen(run.locationIssue ?? 'foreground-denied').title}
+        intro={issueScreen(run.locationIssue ?? 'foreground-denied').body}
+        primaryLabel="OPEN SETTINGS"
+        primaryIcon="settings-outline"
+        secondaryLabel="NOT NOW"
+        onPrimary={() =>
+          void openLocationSettings(issueScreen(run.locationIssue ?? 'foreground-denied').settings)
+        }
+        onSecondary={run.dismissLocationIssue}
       />
 
       <RunResultScreen

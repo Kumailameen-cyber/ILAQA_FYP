@@ -19,11 +19,8 @@ import { MessagePopup, usePopup } from '../components/AppPopup';
 import { Button, Logo } from '../components/ui';
 import { authStyles } from '../components/authStyles';
 import { colors } from '../theme/tokens';
-import {
-  errorMessage,
-  postJson,
-  TOO_MANY_REQUESTS_MESSAGE,
-} from '../services/api';
+import { postJson } from '../services/api';
+import { NO_CONNECTION_MESSAGE, TOO_MANY_REQUESTS_MESSAGE, failureMessage } from '../services/errorText';
 
 type Props = {
   email: string;
@@ -63,18 +60,16 @@ export default function NewPasswordScreen({
       );
 
       if (!response.ok) {
-        if (response.status === 429) {
-          throw new Error(TOO_MANY_REQUESTS_MESSAGE);
-        }
-        throw new Error(data?.message || 'Password reset cancellation failed.');
+        showError(
+          failureMessage(response.status, data?.message, "Couldn't cancel the reset. Try again."),
+          'CANNOT GO BACK'
+        );
+        return;
       }
 
       onResetCancelled();
-    } catch (error) {
-      showError(
-        errorMessage(error, 'Unable to cancel password reset. Please try again.'),
-        'CANNOT GO BACK'
-      );
+    } catch {
+      showError(NO_CONNECTION_MESSAGE, 'CANNOT GO BACK');
     } finally {
       setCancelling(false);
     }
@@ -111,7 +106,11 @@ export default function NewPasswordScreen({
       if (!response.ok) {
         const details = Array.isArray(data?.errors) ? data.errors.join('\n') : '';
         showError(
-          details || data?.message || 'Unable to reset password. Please try again.',
+          failureMessage(
+            response.status,
+            details || data?.message,
+            "Couldn't reset your password. Try again."
+          ),
           'RESET FAILED'
         );
         return;
@@ -119,10 +118,7 @@ export default function NewPasswordScreen({
 
       onResetSuccess();
     } catch {
-      showError(
-        'Unable to connect to the server. Please try again.',
-        'CONNECTION ERROR'
-      );
+      showError(NO_CONNECTION_MESSAGE, 'CONNECTION ERROR');
     } finally {
       setLoading(false);
     }

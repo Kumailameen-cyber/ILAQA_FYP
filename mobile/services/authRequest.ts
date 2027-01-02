@@ -9,18 +9,20 @@ import { API_URL } from '../config/api';
 import { fetchWithTimeout } from './http';
 import { clearTokens, saveTokens } from './tokens';
 import { afterRefresh, afterResponse, RefreshOutcome } from './authDecision';
-import { ServerAnswerError } from './requestFailure';
+import { NetworkError, ServerAnswerError, SignedOutError } from './requestFailure';
+import { readRefusalCode } from './sessionEnded';
 
 type RefreshResult = { accessToken: string } | { failed: RefreshOutcome };
 
 let refreshInFlight: Promise<RefreshResult> | null = null;
-let onSignedOut: (() => void) | null = null;
+let onSignedOut: ((code?: string) => void) | null = null;
 // True while the runner is signing out or deleting the account on purpose.
 let userSigningOut = false;
 
 // App.tsx registers what happens when the session ended without the runner
-// asking for it (pass null to remove it).
-export function setSignedOutListener(listener: (() => void) | null): void {
+// asking for it (pass null to remove it). It gets the server's reason code,
+// if the server sent one (for example SESSION_REPLACED).
+export function setSignedOutListener(listener: ((code?: string) => void) | null): void {
   onSignedOut = listener;
 }
 
@@ -34,29 +36,14 @@ export function setUserSigningOut(value: boolean): void {
 function renewAccessToken(): Promise<RefreshResult> {
   if (!refreshInFlight) {
     refreshInFlight = (async (): Promise<RefreshResult> => {
-      const refreshToken = await SecureStore.getItemAsync('refreshToken');
-      if (!refreshToken) {
-        return { failed: { ok: false, status: null, noToken: true } };
+      const result = await attemptRefresh();
+      // Signed out here, once, however many requests were waiting: so the
+      // runner sees one message only.
+      if ('failed' in result && afterRefresh(result.failed) === 'sign-out') {
+        const failed = result.failed;
+        await endSession(failed.ok ? undefined : failed.code);
       }
-      let response: Response;
-      try {
-        response = await fetchWithTimeout(`${API_URL}/api/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken }),
-        });
-      } catch {
-        return { failed: { ok: false, status: null } };
-      }
-      if (!response.ok) {
-        return { failed: { ok: false, status: response.status } };
-      }
-      const data = await response.json().catch(() => null);
-      if (!data?.accessToken || !data?.refreshToken) {
-        return { failed: { ok: false, status: null } };
-      }
-      await saveTokens(data.accessToken, data.refreshToken);
-      return { accessToken: data.accessToken as string };
+      return result;
     })().finally(() => {
       refreshInFlight = null;
     });
@@ -64,10 +51,38 @@ function renewAccessToken(): Promise<RefreshResult> {
   return refreshInFlight;
 }
 
+async function attemptRefresh(): Promise<RefreshResult> {
+  const refreshToken = await SecureStore.getItemAsync('refreshToken');
+  if (!refreshToken) {
+    return { failed: { ok: false, status: null, noToken: true } };
+  }
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(`${API_URL}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    return { failed: { ok: false, status: null } };
+  }
+  if (!response.ok) {
+    // The server's reason, if it sent one. Nothing is guessed without it.
+    const code = readRefusalCode(await response.json().catch(() => null));
+    return { failed: { ok: false, status: response.status, code } };
+  }
+  const data = await response.json().catch(() => null);
+  if (!data?.accessToken || !data?.refreshToken) {
+    return { failed: { ok: false, status: null } };
+  }
+  await saveTokens(data.accessToken, data.refreshToken);
+  return { accessToken: data.accessToken as string };
+}
+
 // Tokens are cleared here only when the server refused the refresh.
-async function endSession(): Promise<void> {
+async function endSession(code?: string): Promise<void> {
   await clearTokens();
-  if (!userSigningOut) onSignedOut?.();
+  if (!userSigningOut) onSignedOut?.(code);
 }
 
 export async function authorizedFetch(
@@ -77,7 +92,7 @@ export async function authorizedFetch(
   let token = await SecureStore.getItemAsync('accessToken');
   if (!token) {
     const renewed = await renewAccessToken();
-    if ('failed' in renewed) throw await failureError(renewed.failed);
+    if ('failed' in renewed) throw failureError(renewed.failed);
     token = renewed.accessToken;
   }
 
@@ -94,22 +109,20 @@ export async function authorizedFetch(
   if (afterResponse(response.status, false) === 'done') return response;
 
   const renewed = await renewAccessToken();
-  if ('failed' in renewed) throw await failureError(renewed.failed);
+  if ('failed' in renewed) throw failureError(renewed.failed);
   // Second and last try: a second 401 is returned as it is.
   return send(renewed.accessToken);
 }
 
-// The request cannot continue without a new token: the error to throw.
-async function failureError(outcome: RefreshOutcome): Promise<Error> {
+// The request cannot continue without a new token: the error to throw. The
+// words shown to the runner come from services/errorText.ts.
+function failureError(outcome: RefreshOutcome): Error {
   const decision = afterRefresh(outcome);
-  if (decision === 'sign-out') {
-    await endSession();
-    return new Error('You were signed out. Please log in again.');
-  }
-  if (decision === 'no-session') return new Error('Please log in again.');
+  // Signed out (the app shows one message on Welcome) or nobody signed in.
+  if (decision === 'sign-out' || decision === 'no-session') return new SignedOutError();
   // The server answered (429, 5xx) or nothing came back (offline, timeout).
   if (!outcome.ok && outcome.status !== null) {
-    return new ServerAnswerError('The server could not refresh the session. Please try again.');
+    return new ServerAnswerError(`Refresh failed (HTTP ${outcome.status})`);
   }
-  return new Error('Could not reach the server. Please try again.');
+  return new NetworkError('Refresh could not reach the server.');
 }

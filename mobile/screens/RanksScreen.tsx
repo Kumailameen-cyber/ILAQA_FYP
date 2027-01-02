@@ -31,7 +31,8 @@ import CountUp from '../components/ui/CountUp';
 import { useMyPicture } from '../hooks/useMyPicture';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useRunnerStats } from '../hooks/useRunnerStats';
-import { authFetch, errorMessage } from '../services/api';
+import { authFetch, responseFailure } from '../services/api';
+import { inlineFailureText } from '../services/errorText';
 import { NEIGHBOURHOODS, Neighbourhood, findNeighbourhood } from '../services/neighbourhoods';
 import { pickColor } from '../services/ownerBadge';
 import {
@@ -59,13 +60,7 @@ const PODIUM_GAP = 8;
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await authFetch(path);
-  if (!response.ok) {
-    throw new Error(
-      response.status === 401
-        ? 'Your session has expired. Please log in again.'
-        : 'Unable to load rankings.'
-    );
-  }
+  if (!response.ok) throw await responseFailure(response);
   return response.json();
 }
 
@@ -151,7 +146,8 @@ export default function RanksScreen({ runnerId }: RanksScreenProps) {
       setBoard(leaderboard);
       if (myStats) setStats(myStats);
     } catch (err) {
-      setError(errorMessage(err, 'Something went wrong.'));
+      // Nothing to show when the session ended: the Welcome screen says it.
+      setError(inlineFailureText(err, "Couldn't load rankings.") ?? '');
     }
   }, []);
 

@@ -3,7 +3,8 @@
 // runnerId (private profile) or a 404 is "private".
 
 import { useCallback, useEffect, useState } from 'react';
-import { authFetch, errorMessage } from '../services/api';
+import { authFetch, responseFailure } from '../services/api';
+import { inlineFailureText } from '../services/errorText';
 import { LeaderboardEntry, RunnerStats } from '../services/ranks';
 
 export type RunnerStatsState =
@@ -33,12 +34,15 @@ export function useRunnerStats(entry: LeaderboardEntry | null) {
           setState({ kind: 'private' });
           return;
         }
-        if (!response.ok) throw new Error('Unable to load this runner.');
+        if (!response.ok) throw await responseFailure(response);
         const stats: RunnerStats = await response.json();
         if (active) setState({ kind: 'ready', stats });
       })
       .catch((error) => {
-        if (active) setState({ kind: 'error', message: errorMessage(error, 'Something went wrong.') });
+        if (!active) return;
+        const message = inlineFailureText(error, "Couldn't load this runner.");
+        // Nothing to show when the session ended: the Welcome screen says it.
+        setState(message ? { kind: 'error', message } : { kind: 'loading' });
       });
 
     return () => {

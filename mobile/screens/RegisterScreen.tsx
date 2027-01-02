@@ -12,6 +12,7 @@ import { Button, Logo, TextField } from '../components/ui';
 import { authStyles } from '../components/authStyles';
 import { colors, fonts } from '../theme/tokens';
 import { postJson } from '../services/api';
+import { NO_CONNECTION_MESSAGE, failureMessage } from '../services/errorText';
 
 type RegisterScreenProps = {
   onBack?: () => void; // back arrow to the Welcome screen (else to Log in)
@@ -75,17 +76,21 @@ export default function RegisterScreen({
         // Go to email OTP verification.
         onRegistrationSuccess(registeredEmail);
       } else {
-        const errors = data?.errors
-          ? Object.values(data.errors).flat().join('\n')
-          : data?.message || data?.title || 'Registration failed.';
+        const details = data?.errors
+          ? String(Object.values(data.errors).flat().join('\n'))
+          : data?.message || data?.title;
 
-        showPopup('error', 'REGISTRATION FAILED', String(errors));
+        showPopup(
+          'error',
+          'REGISTRATION FAILED',
+          failureMessage(response.status, details, "Couldn't create your account. Try again.")
+        );
       }
     } catch {
       showPopup(
         'error',
         'CONNECTION ERROR',
-        'Unable to connect to the server. Check your connection and try again.'
+        NO_CONNECTION_MESSAGE
       );
     } finally {
       setLoading(false);

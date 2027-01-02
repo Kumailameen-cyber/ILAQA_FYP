@@ -33,6 +33,8 @@ import { authFetch } from './services/api';
 import { afterVerify } from './services/restoreDecision';
 import { setDisplayRunner } from './services/displayStore';
 import { setSignedOutListener, setUserSigningOut } from './services/authRequest';
+import { sessionEndedNotice } from './services/sessionEnded';
+import { failureText } from './services/errorText';
 
 type Screen =
   | 'welcome'
@@ -141,15 +143,29 @@ function AppContent() {
   // refresh: another phone logged in, or the session expired). The tokens are
   // already cleared; GPS points waiting in SQLite are kept for the next login.
   useEffect(() => {
-    setSignedOutListener(() => {
+    setSignedOutListener((code) => {
       setOfflineSession(false);
       setRunner(null);
       setActiveTab('home');
       setScreen('welcome');
+      // One message. The "another phone" text only when the server said so.
+      const notice = sessionEndedNotice(code);
       appAlert(
         'warning',
-        'Signed out',
-        'You were signed out. This can happen when your account logs in on another phone. Please log in again.'
+        notice.title,
+        notice.message,
+        notice.replaced
+          ? [
+              // RESET PASSWORD sits in the cancel slot: the Android back key
+              // only closes the popup and never opens this.
+              {
+                text: 'Reset password',
+                style: 'cancel',
+                onPress: () => setScreen('forgotPassword'),
+              },
+              { text: 'Log in', onPress: () => setScreen('login') },
+            ]
+          : undefined
       );
     });
     return () => setSignedOutListener(null);
@@ -183,7 +199,7 @@ function AppContent() {
       appAlert(
         'error',
         'Logout failed',
-        'Could not complete logout. Check your connection and try again.'
+        failureText(error, "Couldn't sign you out. Try again.") ?? "Couldn't sign you out. Try again."
       );
     }
   };

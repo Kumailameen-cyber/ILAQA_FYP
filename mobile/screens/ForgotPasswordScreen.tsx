@@ -17,7 +17,8 @@ import { MessagePopup, usePopup } from '../components/AppPopup';
 import { Button, Logo, TextField } from '../components/ui';
 import { authStyles } from '../components/authStyles';
 import { colors } from '../theme/tokens';
-import { postJson, TOO_MANY_REQUESTS_MESSAGE } from '../services/api';
+import { postJson } from '../services/api';
+import { NO_CONNECTION_MESSAGE, TOO_MANY_REQUESTS_MESSAGE, failureMessage } from '../services/errorText';
 
 type Props = {
   onOtpRequested: (email: string) => void;
@@ -64,13 +65,13 @@ export default function ForgotPasswordScreen({
       }
 
       if (!response.ok) {
-        showError(data?.message || 'Unable to send code. Please try again.');
+        showError(failureMessage(response.status, data?.message, "Couldn't send the code. Try again."));
         return;
       }
 
       onOtpRequested(normalizedEmail);
     } catch {
-      showError('Unable to connect to the server. Please try again.');
+      showError(NO_CONNECTION_MESSAGE);
     } finally {
       setLoading(false);
     }

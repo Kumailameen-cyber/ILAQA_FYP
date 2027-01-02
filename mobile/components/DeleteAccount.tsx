@@ -16,7 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppPopup, { PopupMessage } from './AppPopup';
 import PasswordInput from './PasswordInput';
 import { Button } from './ui';
-import { authFetch, errorMessage, readErrorMessage } from '../services/api';
+import { authFetch, responseFailure } from '../services/api';
+import { failureText } from '../services/errorText';
 import { colors, fonts, radius, text } from '../theme/tokens';
 
 type DeleteAccountProps = {
@@ -53,11 +54,7 @@ export default function DeleteAccount({
         body: JSON.stringify({ password }),
       });
 
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, 'Unable to delete account.')
-        );
-      }
+      if (!response.ok) throw await responseFailure(response);
 
       // Backend confirmed that the account was deleted.
       closeModal();
@@ -65,11 +62,8 @@ export default function DeleteAccount({
       // Clear local login tokens and return to Login.
       await onAccountDeleted();
     } catch (err) {
-      showNotice(
-        'error',
-        'ACCOUNT DELETION FAILED',
-        errorMessage(err, 'Something went wrong.')
-      );
+      const message = failureText(err, "Couldn't delete your account. Try again.");
+      if (message) showNotice('error', 'ACCOUNT DELETION FAILED', message);
     } finally {
       setDeleting(false);
     }

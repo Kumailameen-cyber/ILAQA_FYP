@@ -3,9 +3,9 @@
 
 import { API_URL } from '../config/api';
 import { authorizedFetch } from './authRequest';
+import { RequestFailure } from './requestFailure';
 
-export const TOO_MANY_REQUESTS_MESSAGE =
-  'Too many requests. Please wait a minute before trying again.';
+export { TOO_MANY_REQUESTS_MESSAGE } from './errorText';
 
 // POSTs a JSON body. `data` is the parsed reply, or null if it has no JSON.
 export async function postJson(path: string, body: unknown) {
@@ -27,16 +27,10 @@ export function authFetch(
   return authorizedFetch(path, init);
 }
 
-// The server's error message from a failed response, or the fallback.
-export async function readErrorMessage(
-  response: Response,
-  fallback: string
-): Promise<string> {
+// A failed response as an error that keeps its status and the server's own
+// text. services/errorText.ts turns it into the words the runner reads.
+export async function responseFailure(response: Response): Promise<RequestFailure> {
   const data = await response.json().catch(() => null);
-  return data?.message || fallback;
-}
-
-// Message to show for a caught error.
-export function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  const message = typeof data?.message === 'string' ? data.message : null;
+  return new RequestFailure(response.status, message);
 }
