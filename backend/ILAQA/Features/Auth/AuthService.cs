@@ -305,6 +305,20 @@ public sealed class AuthService(
         var tokenHash = jwtService.HashRefreshToken(request.RefreshToken);
 
         var stored = await db.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(t => t.TokenHash == tokenHash);
+
+        // Checked before the generic error: a login on another phone already
+        // revoked this token, and the app should know why it was signed out.
+        if (stored != null && !stored.IsActive)
+        {
+            var activeSessionId = await db.Users.AsNoTracking()
+                .Where(u => u.Id == stored.UserId)
+                .Select(u => u.ActiveSessionId)
+                .SingleOrDefaultAsync();
+
+            if (IsSessionReplaced(stored, activeSessionId, DateTime.UtcNow))
+                throw ApiException.Unauthorized("Session is no longer active.", ErrorCodes.SessionReplaced);
+        }
+
         if (stored == null || !stored.IsActive)
             throw ApiException.Unauthorized("Invalid or expired refresh token.");
 
@@ -312,7 +326,13 @@ public sealed class AuthService(
 
         var user = await db.LockUserAsync(stored.UserId);
         if (user?.ActiveSessionId == null || stored.SessionId != user.ActiveSessionId.Value)
+        {
+            // A login may have landed between the lookup and the lock.
+            if (IsSessionReplaced(stored, user?.ActiveSessionId, DateTime.UtcNow))
+                throw ApiException.Unauthorized("Session is no longer active.", ErrorCodes.SessionReplaced);
+
             throw ApiException.Unauthorized("Session is no longer active.");
+        }
 
         // Revoke in one UPDATE so two parallel refreshes cannot both succeed.
         var revoked = await db.RefreshTokens
@@ -329,6 +349,14 @@ public sealed class AuthService(
         return new TokenResponse("Tokens refreshed successfully!", jwtService.GenerateToken(user),
             newRefreshToken, "Bearer", jwtService.AccessTokenSeconds);
     }
+
+    // True when another login replaced this token's session: the token has not
+    // expired, and the runner has a different active session. No active session
+    // (logout or password reset) is not "replaced".
+    public static bool IsSessionReplaced(RefreshToken stored, Guid? activeSessionId, DateTime now) =>
+        stored.ExpiresAt > now
+        && activeSessionId != null
+        && stored.SessionId != activeSessionId.Value;
 
     // ===================== Logout =====================
 
