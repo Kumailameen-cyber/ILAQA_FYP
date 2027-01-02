@@ -1,8 +1,8 @@
 // HTTP helpers for the auth and profile screens: JSON POSTs to the public
 // auth endpoints, signed-in requests, and reading error messages.
 
-import * as SecureStore from 'expo-secure-store';
 import { API_URL } from '../config/api';
+import { authorizedFetch } from './authRequest';
 
 export const TOO_MANY_REQUESTS_MESSAGE =
   'Too many requests. Please wait a minute before trying again.';
@@ -18,21 +18,13 @@ export async function postJson(path: string, body: unknown) {
   return { response, data };
 }
 
-// Sends a request with the saved access token.
-export async function authFetch(
+// Sends a request with the saved access token. An expired token is renewed
+// once silently (see authRequest.ts).
+export function authFetch(
   path: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  const token = await SecureStore.getItemAsync('accessToken');
-  if (!token) throw new Error('Please log in again.');
-
-  return fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(init.headers as Record<string, string> | undefined),
-    },
-  });
+  return authorizedFetch(path, init);
 }
 
 // The server's error message from a failed response, or the fallback.

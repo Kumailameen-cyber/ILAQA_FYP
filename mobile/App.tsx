@@ -2,7 +2,7 @@
 // screens and the signed-in tabs (Home map, Ranks, Profile).
 
 import './services/backgroundLocationTask';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Text } from 'react-native';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -27,7 +27,11 @@ import {
   clearTokens,
   logoutOnServer,
   restoreSession,
+  saveRunner,
 } from './services/session';
+import { authFetch } from './services/api';
+import { afterVerify } from './services/restoreDecision';
+import { setSignedOutListener, setUserSigningOut } from './services/authRequest';
 
 type Screen =
   | 'welcome'
@@ -66,6 +70,9 @@ function AppContent() {
   const [screen, setScreen] = useState<Screen>('welcome');
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [runner, setRunner] = useState<Runner | null>(null);
+  // True while the app runs on the saved session because the server could
+  // not be reached when it opened.
+  const [offlineSession, setOfflineSession] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [verificationEmail, setVerificationEmail] = useState('');
   const [resetEmail, setResetEmail] = useState('');
@@ -74,11 +81,12 @@ function AppContent() {
   useEffect(() => {
     const restore = async () => {
       try {
-        const restoredRunner = await restoreSession();
+        const { runner: restoredRunner, offline } = await restoreSession();
         // Nobody signed in: stay on the Welcome screen.
         if (!restoredRunner) return;
 
         setRunner(restoredRunner);
+        setOfflineSession(offline);
         setScreen('home');
       } catch {
         // A temporary network error should not delete saved tokens.
@@ -91,24 +99,83 @@ function AppContent() {
     restore();
   }, []);
 
+  // Keep the runner's id, name and photo link on the phone, so the app can
+  // open without network.
+  useEffect(() => {
+    if (runner) saveRunner(runner).catch(() => {});
+  }, [runner]);
+
+  // Opened without network: the runner and the run in progress come from the
+  // phone. Ask the server every 15 s until it answers. The request goes
+  // through the shared path (authRequest.ts): an expired token is renewed
+  // quietly, and if the server refuses the refresh (400/401, for example the
+  // account logged in on another phone) the runner is signed out with the
+  // usual message. A replaced session never keeps working.
+  const verifying = useRef(false);
+  useEffect(() => {
+    if (!offlineSession) return;
+
+    const verify = async () => {
+      if (verifying.current) return;
+      verifying.current = true;
+      let answered = false;
+      try {
+        const response = await authFetch('/api/runner/me');
+        answered = response.ok;
+      } catch {
+        // Still offline (or signed out: this effect stops then).
+      } finally {
+        verifying.current = false;
+      }
+      if (afterVerify(answered) === 'done') setOfflineSession(false);
+    };
+
+    void verify();
+    const timer = setInterval(verify, 15000);
+    return () => clearInterval(timer);
+  }, [offlineSession]);
+
+  // The session ended without the runner asking (the server refused the
+  // refresh: another phone logged in, or the session expired). The tokens are
+  // already cleared; GPS points waiting in SQLite are kept for the next login.
+  useEffect(() => {
+    setSignedOutListener(() => {
+      setOfflineSession(false);
+      setRunner(null);
+      setActiveTab('home');
+      setScreen('welcome');
+      appAlert(
+        'warning',
+        'Signed out',
+        'You were signed out. This can happen when your account logs in on another phone. Please log in again.'
+      );
+    });
+    return () => setSignedOutListener(null);
+  }, []);
+
   const handleLoginSuccess = (loggedInRunner: Runner) => {
+    setUserSigningOut(false);
     setRunner(loggedInRunner);
     setScreen('home');
     setActiveTab('home');
   };
 
   const handleLogout = async () => {
+    // Signing out on purpose: no "you were signed out" message.
+    setUserSigningOut(true);
     try {
       await logoutOnServer();
 
       // Remove both tokens from the phone.
       await clearTokens();
 
+      setOfflineSession(false);
       setRunner(null);
       setScreen('welcome');
       setActiveTab('home');
     } catch (error) {
       console.log('Logout failed:', error);
+      setUserSigningOut(false);
 
       appAlert(
         'error',
@@ -121,10 +188,12 @@ function AppContent() {
   const handleAccountDeleted = async () => {
     // The backend has already deleted the account.
     // No need to call the logout API.
+    setUserSigningOut(true);
     try {
       await clearTokens();
     } finally {
       // Clear the logged-in user and return to Welcome.
+      setOfflineSession(false);
       setRunner(null);
       setActiveTab('home');
       setScreen('welcome');
