@@ -13,11 +13,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
 import AppPopup, { PopupMessage } from './AppPopup';
 import RunnerAvatar from './RunnerAvatar';
 import { Button } from './ui';
 import { colors, fonts, radius, text } from '../theme/tokens';
 import { authFetch, errorMessage, readErrorMessage } from '../services/api';
+import { declaredPhotoType } from '../services/photoUpload';
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const AVATAR_SIZE = 96;
@@ -82,22 +84,16 @@ export default function ProfilePhoto({
     try {
       setUploadingPicture(true);
 
-      const mimeType = selectedPhoto.mimeType || 'image/jpeg';
-      const fileName =
-        selectedPhoto.fileName ||
-        (mimeType === 'image/png'
-          ? 'profile.png'
-          : mimeType === 'image/webp'
-            ? 'profile.webp'
-            : 'profile.jpg');
+      // The app's fetch (expo/fetch) cannot send React Native's { uri, name,
+      // type } file object: it needs a File, whose name and type come from the
+      // real file.
+      const file = new File(selectedPhoto.uri);
+      if (!declaredPhotoType(file.type)) {
+        throw new Error('Please choose a JPEG, PNG or WebP picture.');
+      }
 
-      // React Native uploads a file given as { uri, name, type }.
       const formData = new FormData();
-      formData.append('file', {
-        uri: selectedPhoto.uri,
-        name: fileName,
-        type: mimeType,
-      } as any);
+      formData.append('file', file as any);
 
       const response = await authFetch('/api/runner/me/profile-picture', {
         method: 'POST',
