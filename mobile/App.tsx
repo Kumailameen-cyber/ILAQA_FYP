@@ -31,6 +31,7 @@ import {
 } from './services/session';
 import { authFetch } from './services/api';
 import { afterVerify } from './services/restoreDecision';
+import { setDisplayRunner } from './services/displayStore';
 import { setSignedOutListener, setUserSigningOut } from './services/authRequest';
 
 type Screen =
@@ -85,6 +86,7 @@ function AppContent() {
         // Nobody signed in: stay on the Welcome screen.
         if (!restoredRunner) return;
 
+        setDisplayRunner(restoredRunner.id);
         setRunner(restoredRunner);
         setOfflineSession(offline);
         setScreen('home');
@@ -155,6 +157,7 @@ function AppContent() {
 
   const handleLoginSuccess = (loggedInRunner: Runner) => {
     setUserSigningOut(false);
+    setDisplayRunner(loggedInRunner.id);
     setRunner(loggedInRunner);
     setScreen('home');
     setActiveTab('home');
@@ -223,6 +226,7 @@ function AppContent() {
             <RanksScreen runnerId={runner.id} />
           ) : activeTab === 'profile' ? (
             <ProfileScreen
+              runnerId={runner.id}
               onDisplayNameUpdated={(newName) => {
                 setRunner((current) =>
                   current ? { ...current, displayName: newName } : current
