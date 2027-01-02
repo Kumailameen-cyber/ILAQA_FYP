@@ -28,6 +28,7 @@ import {
   logoutOnServer,
   restoreSession,
 } from './services/session';
+import { setSignedOutListener, setUserSigningOut } from './services/authRequest';
 
 type Screen =
   | 'welcome'
@@ -91,13 +92,33 @@ function AppContent() {
     restore();
   }, []);
 
+  // The session ended without the runner asking (the server refused the
+  // refresh: another phone logged in, or the session expired). The tokens are
+  // already cleared; GPS points waiting in SQLite are kept for the next login.
+  useEffect(() => {
+    setSignedOutListener(() => {
+      setRunner(null);
+      setActiveTab('home');
+      setScreen('welcome');
+      appAlert(
+        'warning',
+        'Signed out',
+        'You were signed out. This can happen when your account logs in on another phone. Please log in again.'
+      );
+    });
+    return () => setSignedOutListener(null);
+  }, []);
+
   const handleLoginSuccess = (loggedInRunner: Runner) => {
+    setUserSigningOut(false);
     setRunner(loggedInRunner);
     setScreen('home');
     setActiveTab('home');
   };
 
   const handleLogout = async () => {
+    // Signing out on purpose: no "you were signed out" message.
+    setUserSigningOut(true);
     try {
       await logoutOnServer();
 
@@ -109,6 +130,7 @@ function AppContent() {
       setActiveTab('home');
     } catch (error) {
       console.log('Logout failed:', error);
+      setUserSigningOut(false);
 
       appAlert(
         'error',
@@ -121,6 +143,7 @@ function AppContent() {
   const handleAccountDeleted = async () => {
     // The backend has already deleted the account.
     // No need to call the logout API.
+    setUserSigningOut(true);
     try {
       await clearTokens();
     } finally {

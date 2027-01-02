@@ -3,25 +3,15 @@
 
 import * as SecureStore from 'expo-secure-store';
 import { authFetch, postJson } from './api';
+import { clearTokens, saveTokens } from './tokens';
+
+export { clearTokens, saveTokens };
 
 export type Runner = {
   id: string;
   username: string;
   displayName: string;
 };
-
-export async function saveTokens(
-  accessToken: string,
-  refreshToken: string
-): Promise<void> {
-  await SecureStore.setItemAsync('accessToken', accessToken);
-  await SecureStore.setItemAsync('refreshToken', refreshToken);
-}
-
-export async function clearTokens(): Promise<void> {
-  await SecureStore.deleteItemAsync('accessToken');
-  await SecureStore.deleteItemAsync('refreshToken');
-}
 
 // Returns the signed-in runner, or null when there is no valid session.
 // A temporary network or server error keeps the saved tokens.

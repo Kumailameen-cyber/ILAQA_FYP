@@ -1,10 +1,7 @@
 // Run sync: uploads a run's GPS points from SQLite to the backend (start,
 // points, end), retries offline, and loads the map territories.
 
-import * as SecureStore from 'expo-secure-store';
-import { API_URL } from '../config/api';
-import { fetchWithTimeout } from './http';
-import { saveTokens } from './session';
+import { authorizedFetch } from './authRequest';
 import {
   cacheConfirmedTerritories,
   ConfirmedTerritory,
@@ -44,56 +41,16 @@ let uploadsPausedUntil = 0;
 // Points per upload request (server maximum is 500).
 const UPLOAD_BATCH_SIZE = 250;
 
-let refreshInFlight: Promise<string> | null = null;
 const syncing = new Map<string, Promise<SyncResult>>();
 const lastSyncStartedAt = new Map<string, number>();
 
-async function renewAccessToken(): Promise<string> {
-  if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      const refreshToken = await SecureStore.getItemAsync('refreshToken');
-      if (!refreshToken) throw new Error('Session expired. Please log in.');
-      const response = await fetchWithTimeout(`${API_URL}/api/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
-      if (!response.ok) {
-        throw new Error(`Unable to refresh session (HTTP ${response.status}).`);
-      }
-      const data = await response.json();
-      if (!data.accessToken || !data.refreshToken) {
-        throw new Error('Invalid refresh response.');
-      }
-      await saveTokens(data.accessToken, data.refreshToken);
-      return data.accessToken as string;
-    })().finally(() => {
-      refreshInFlight = null;
-    });
-  }
-  return refreshInFlight;
-}
-
-// Sends a request with the access token; renews an expired token once.
-async function fetchAuthorized(
+// Sends a request with the access token; the shared path in authRequest.ts
+// renews an expired token once and signs out if the session is gone.
+function fetchAuthorized(
   path: string,
   init: { method: string; headers?: Record<string, string>; body?: string }
 ): Promise<Response> {
-  let token = await SecureStore.getItemAsync('accessToken');
-  if (!token) token = await renewAccessToken();
-
-  const send = (authToken: string) =>
-    fetchWithTimeout(`${API_URL}${path}`, {
-      ...init,
-      headers: { Authorization: `Bearer ${authToken}`, ...init.headers },
-    });
-
-  let response = await send(token);
-  if (response.status === 401) {
-    token = await renewAccessToken();
-    response = await send(token);
-  }
-  return response;
+  return authorizedFetch(path, init);
 }
 
 async function postAuthorized(path: string, body?: unknown): Promise<any> {

@@ -1,0 +1,17 @@
+// The saved login tokens (SecureStore). Kept apart from session.ts so the
+// shared request code can use them without an import cycle.
+
+import * as SecureStore from 'expo-secure-store';
+
+export async function saveTokens(
+  accessToken: string,
+  refreshToken: string
+): Promise<void> {
+  await SecureStore.setItemAsync('accessToken', accessToken);
+  await SecureStore.setItemAsync('refreshToken', refreshToken);
+}
+
+export async function clearTokens(): Promise<void> {
+  await SecureStore.deleteItemAsync('accessToken');
+  await SecureStore.deleteItemAsync('refreshToken');
+}
