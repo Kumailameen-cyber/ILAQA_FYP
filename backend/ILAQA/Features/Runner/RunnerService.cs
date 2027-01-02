@@ -139,15 +139,22 @@ public sealed class RunnerService(
 
     // ===================== Delete account =====================
 
-    // Related login records are removed by cascade delete in the database.
+    // Removes the runner and all of their data in ONE transaction (SRS 4.7).
+    // Login records (refresh tokens, OTPs) and GPS points go by cascade delete.
+    // Runs, land, claims and events are removed in RemoveRunnerDataAsync.
     public async Task<MessageResponse> DeleteAccountAsync(string userId, DeleteAccountRequest request)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
 
+        // Same order as the claim service (territory lock first, then rows),
+        // so a delete and a live claim can never deadlock or race.
+        await db.LockTerritoriesAsync();
         var user = await db.LockUserAsync(userId) ?? throw ApiException.Unauthorized(UserNotFound);
 
         if (!await userManager.CheckPasswordAsync(user, request.Password))
             throw ApiException.BadRequest("Incorrect password. Account was not deleted.");
+
+        await RemoveRunnerDataAsync(userId);
 
         var pictureUrl = user.ProfilePictureUrl;
         db.Users.Remove(user);
@@ -157,6 +164,44 @@ public sealed class RunnerService(
 
         await storage.TryDeleteProfilePictureAsync(pictureUrl, userId);
         return new MessageResponse("Account deleted successfully.");
+    }
+
+    // The database keeps Restrict rules, so the order matters:
+    // events -> claims -> land -> runs. Other runners' rows are never deleted;
+    // only their links to the deleted runner's land, runs and claims are cleared.
+    // Must run inside the caller's transaction.
+    private async Task RemoveRunnerDataAsync(string userId)
+    {
+        var runIds = db.Runs.Where(r => r.UserId == userId).Select(r => r.Id);
+        var landIds = db.Territories.Where(t => t.OwnerUserId == userId).Select(t => t.Id);
+        var claimIds = db.TerritoryClaims.Where(c => runIds.Contains(c.RunId)).Select(c => c.Id);
+
+        // 1. History of the runner's own land is removed. Other runners' events
+        //    only lose the links to the deleted runner.
+        await db.TerritoryEvents.Where(e => landIds.Contains(e.TerritoryId)).ExecuteDeleteAsync();
+        await db.TerritoryEvents.Where(e => e.PreviousOwnerUserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.PreviousOwnerUserId, (string?)null));
+        await db.TerritoryEvents.Where(e => e.NewOwnerUserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.NewOwnerUserId, (string?)null));
+        await db.TerritoryEvents.Where(e => e.RelatedTerritoryId != null && landIds.Contains(e.RelatedTerritoryId.Value))
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.RelatedTerritoryId, (Guid?)null));
+        await db.TerritoryEvents.Where(e => e.ClaimId != null && claimIds.Contains(e.ClaimId.Value))
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.ClaimId, (Guid?)null));
+
+        // 2. The runner's claims are removed; claims of others no longer point at the runner's land.
+        await db.TerritoryClaims.Where(c => c.ResultTerritoryId != null && landIds.Contains(c.ResultTerritoryId.Value))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ResultTerritoryId, (Guid?)null));
+        await db.TerritoryClaims.Where(c => runIds.Contains(c.RunId)).ExecuteDeleteAsync();
+
+        // 3. Other runners' land that was created by, or merged into, the runner's run or land.
+        await db.Territories.Where(t => t.RunId != null && runIds.Contains(t.RunId.Value))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RunId, (Guid?)null));
+        await db.Territories.Where(t => t.MergedIntoTerritoryId != null && landIds.Contains(t.MergedIntoTerritoryId.Value))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.MergedIntoTerritoryId, (Guid?)null));
+
+        // 4. The runner's land becomes free, then the runs (GPS points go by cascade).
+        await db.Territories.Where(t => t.OwnerUserId == userId).ExecuteDeleteAsync();
+        await db.Runs.Where(r => r.UserId == userId).ExecuteDeleteAsync();
     }
 
     // ===================== Helpers =====================
