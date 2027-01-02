@@ -7,12 +7,24 @@
 import { useEffect, useState } from 'react';
 import { Image } from 'react-native';
 import { authFetch } from '../services/api';
+import { loadSavedRunner, saveRunnerPicture } from '../services/session';
 
 export function useMyPicture(runnerId: string): string | null {
   const [pictureUrl, setPictureUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
+
+    // Prefetch first (see above); a failed prefetch is only logged: the badge
+    // then reports its own load error and keeps showing the initials.
+    const show = async (url: string | null) => {
+      if (url) {
+        await Image.prefetch(url).catch((error) =>
+          console.log('ILAQA my picture prefetch failed:', error)
+        );
+      }
+      if (mounted) setPictureUrl(url);
+    };
 
     const load = async () => {
       try {
@@ -22,19 +34,17 @@ export function useMyPicture(runnerId: string): string | null {
           return;
         }
         const data = await response.json();
-        console.log('ILAQA my picture:', data.profilePictureUrl ?? null, 'HTTP', response.status);
         const url: string | null = data.profilePictureUrl ?? null;
-        if (url) {
-          // A failed prefetch is only logged: the badge then reports its own
-          // load error and keeps showing the initials.
-          await Image.prefetch(url).catch((error) =>
-            console.log('ILAQA my picture prefetch failed:', error)
-          );
-        }
-        if (mounted) setPictureUrl(url);
+        console.log('ILAQA my picture:', url, 'HTTP', response.status);
+        await saveRunnerPicture(runnerId, url);
+        await show(url);
       } catch (error) {
-        // The badge falls back to initials.
+        // No network: use the photo link saved on the phone, if any.
         console.log('Profile picture load failed:', error);
+        const saved = await loadSavedRunner();
+        if (saved?.id === runnerId && saved.pictureUrl) {
+          await show(saved.pictureUrl);
+        }
       }
     };
 

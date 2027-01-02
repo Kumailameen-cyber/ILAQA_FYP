@@ -14,4 +14,6 @@ export async function saveTokens(
 export async function clearTokens(): Promise<void> {
   await SecureStore.deleteItemAsync('accessToken');
   await SecureStore.deleteItemAsync('refreshToken');
+  // The saved runner (see session.ts) goes with the session.
+  await SecureStore.deleteItemAsync('runner');
 }
